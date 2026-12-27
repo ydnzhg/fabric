@@ -1,8 +1,8 @@
 """Turns the day records into the plain-text log. The patient, the doctor, and the
 coach all read this same text."""
-from datetime import date
+from datetime import date, timedelta
 
-from models import DayRecord, Plan, TaskRecord
+from models import DAYS, DayRecord, Plan, TaskRecord
 from rules import days_in_a_row
 
 
@@ -32,7 +32,7 @@ def outcome(t: TaskRecord) -> str:
     if t.status == "skipped":
         return "Skipped"
     if t.status == "missed":
-        return "No reply"
+        return "No reply" if t.texts_sent else "Not reminded"
     if t.status == "planned":
         return f"Planned for {clock(t.next_text or t.planned)}"
     if t.next_text:
@@ -70,3 +70,26 @@ def render_log(days: dict[str, DayRecord], plan: Plan, last: int | None = None) 
     if last:
         keys = keys[-last:]
     return "\n\n".join(render_day(days[k], days, plan) for k in keys)
+
+
+def week(days: dict[str, DayRecord], plan: Plan, today: date) -> list[dict]:
+    """Sunday to Saturday for the app: what happened on past days, and the plan for days ahead."""
+    sunday, out = today - timedelta(days=(today.weekday() + 1) % 7), []
+    for d in (sunday + timedelta(days=i) for i in range(7)):
+        rec = days.get(d.isoformat())
+        if d > today:
+            tasks = [{"task_id": t.id, "kind": t.kind, "title": t.title, "detail": t.detail, "planned": t.time,
+                      "status": "planned", "outcome": f"Planned for {clock(t.time)}", "filled": 0}
+                     for t in plan.tasks if plan.confirmed and DAYS[d.weekday()] in t.days]
+        else:
+            tasks = [{**t.model_dump(), "outcome": outcome(t), "filled": _filled(t)} for t in (rec.tasks if rec else [])]
+        out.append({"date": d.isoformat(), "when": "past" if d < today else "today" if d == today else "ahead",
+                    "tasks": sorted(tasks, key=lambda t: t["planned"]), "sleep_hours": rec.sleep_hours if rec else None})
+    return out
+
+
+def _filled(t: TaskRecord) -> float:
+    """How much of a task is done, from 0 to 1."""
+    if t.status == "partial":
+        return min(t.minutes_done / t.target_minutes, 1) if t.minutes_done is not None and t.target_minutes else 0.5
+    return 1.0 if t.status == "done" else 0.0

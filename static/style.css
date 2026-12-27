@@ -1,0 +1,198 @@
+/* The look comes from a weekly pill organizer: seven compartments, sea-glass lids, and
+   amber, the color of a prescription bottle. Apart from the logo, amber only means "done".
+   The serif is for page titles and the doctor's own words. Everything else is Hanken Grotesk. */
+
+@font-face { font-family:Hanken; src:url(fonts/hanken.woff2) format("woff2"); font-weight:100 900; font-display:swap; }
+@font-face { font-family:Hedvig; src:url(fonts/hedvig.woff2) format("woff2"); font-display:swap; }
+@property --f { syntax:"<number>"; inherits:true; initial-value:0; }
+
+:root {
+  --porcelain:#EEF2F1; --white:#fff; --pine:#12343B; --slate:#48636A; --line:#C6D3D2; --field:#82979B;
+  --glass:#D3E4E3; --amber:#E8930C; --amber-pale:#F7C878; --alert:#8C2F1B; --alert-bg:#FBE6DF;
+  --serif:Hedvig, Georgia, serif;
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--porcelain); color:var(--pine); font:400 16px/1.5 Hanken, system-ui, sans-serif; -webkit-text-size-adjust:100%; }
+h1, h2, h3, p, ol, ul, blockquote { margin:0; }
+h1 { font:400 clamp(28px, 3vw, 36px)/1.15 var(--serif); letter-spacing:-.01em; text-wrap:balance; max-width:22ch; }
+h2 { font:400 20px/1.25 var(--serif); }
+h3 { font-size:16px; font-weight:600; line-height:1.5; }
+b { font-weight:600; }
+.lede { color:var(--slate); margin-top:8px; max-width:58ch; }
+.quiet { color:var(--slate); }
+:focus-visible { outline:2px solid var(--pine); outline-offset:2px; }
+
+/* ---------- frame ---------- */
+main { max-width:960px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 100px); }
+#bar { position:fixed; inset:auto 0 0; z-index:2; background:var(--white); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+.brand { display:flex; align-items:center; gap:9px; font:400 23px/1 var(--serif); letter-spacing:-.01em; }
+.brand img { width:30px; height:auto; display:block; margin-top:2px; }
+#bar .brand { display:none; }
+nav { display:flex; }
+nav button { all:unset; box-sizing:border-box; flex:1; min-height:56px; display:grid; place-items:center; cursor:pointer; color:var(--slate); font-size:15px; font-weight:500; }
+nav button span { padding:5px 13px; border-radius:99px; }
+nav button:nth-last-child(5), nav button:nth-last-child(5) ~ button { font-size:14px; }
+nav button:nth-last-child(5) span, nav button:nth-last-child(5) ~ button span { padding-inline:8px; }
+nav button:hover { color:var(--pine); }
+nav button[aria-current=page] { color:var(--pine); }
+nav button[aria-current=page] span { background:var(--glass); }
+nav button:focus-visible { outline:2px solid var(--pine); outline-offset:-5px; }
+
+/* ---------- controls: shaped like a capsule ---------- */
+.btn { font:inherit; font-size:15px; font-weight:550; min-height:44px; padding:8px 20px; border-radius:99px; border:1px solid var(--field); background:none; color:var(--pine); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+.btn:hover { border-color:var(--pine); }
+.btn.main { background:var(--pine); border-color:var(--pine); color:#fff; }
+.btn.main:hover { background:#1D4A53; }
+.btn.plain { border-color:transparent; padding-inline:0; margin-inline:4px; color:var(--slate); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:4px; font-weight:450; }
+.btn.plain:hover { color:var(--pine); }
+.btn:disabled { opacity:.6; cursor:default; }
+.actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:24px; align-items:center; }
+label, .label { display:block; font-size:15px; font-weight:550; margin-bottom:6px; }
+input[type=text], input[type=tel], input[type=time], textarea { width:100%; font:inherit; color:inherit; background:var(--white); padding:9px 13px; border:1px solid var(--field); border-radius:10px; min-height:44px; }
+input:focus-visible, textarea:focus-visible { outline-offset:-1px; }
+textarea { min-height:130px; resize:vertical; display:block; }
+::placeholder { color:#667F84; }
+.check { display:flex; gap:10px; font-size:15px; font-weight:400; line-height:1.45; margin:14px 0 0; color:var(--slate); cursor:pointer; }
+.check input { width:18px; height:18px; margin:2px 0 0; flex:none; accent-color:var(--pine); }
+.note { background:var(--glass); padding:11px 15px; margin-top:18px; max-width:66ch; border-radius:10px; font-size:15px; }
+.error { background:var(--alert-bg); color:var(--alert); }
+
+/* ---------- what goes in a compartment ---------- */
+.dose { --f:0; display:block; flex:none; border:1.5px solid var(--slate); transition:--f .9s cubic-bezier(.3,.7,.2,1); position:relative; }
+.dose.medicine { width:32px; height:16px; border-radius:99px; background:linear-gradient(90deg, var(--amber) 50%, var(--amber-pale) 0) 0 0 / calc(var(--f) * 100%) 100% no-repeat; }
+.dose.medicine::after { content:""; position:absolute; inset:0 auto 0 50%; border-left:1.5px solid var(--slate); margin-left:-.75px; }
+.dose.activity { width:22px; height:22px; border-radius:50%; background:conic-gradient(var(--amber) calc(var(--f) * 360deg), transparent 0); }
+.dose.done, .dose.partial { border-color:#8A5200; }
+.dose.done.medicine::after { border-color:#8A5200; }
+.dose.missed, .dose.skipped { border-style:dashed; opacity:.75; }
+.dose.missed.medicine::after, .dose.skipped.medicine::after { display:none; }
+.dose.set { background:var(--pine); border-color:var(--pine); }
+.dose.set.medicine::after { border-color:var(--porcelain); }
+
+/* ---------- the organizer ---------- */
+.organizer { display:grid; grid-template-columns:repeat(7, 1fr); margin-top:28px; background:var(--white); border:1px solid var(--line); border-radius:16px; padding:5px; gap:4px; }
+.organizer button { all:unset; box-sizing:border-box; cursor:pointer; min-width:0; min-height:122px; border-radius:11px; padding:10px 3px 8px; display:flex; flex-direction:column; align-items:center; gap:8px; border:1px solid transparent; }
+.organizer .doses { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; }
+.organizer .ahead { background:var(--glass); }
+.organizer .ahead .dose { opacity:.65; }
+.organizer .day { font-size:14px; font-weight:550; line-height:1.2; text-align:center; }
+.organizer .day small { display:block; padding:1px 0; margin-top:1px; font-size:14px; font-weight:400; color:var(--slate); }
+.organizer .long { display:none; }
+.organizer button[aria-pressed=true] { border-color:var(--pine); box-shadow:inset 0 0 0 1px var(--pine); }
+.organizer .past:not([aria-pressed=true]), .organizer .today:not([aria-pressed=true]), .box div:not(.ahead) { border:1px solid var(--line); }
+.organizer .today .day small { background:var(--pine); color:#fff; border-radius:99px; padding:1px 8px; margin-top:1px; }
+.organizer button:focus-visible { outline:2px solid var(--pine); outline-offset:2px; }
+
+/* ---------- today ---------- */
+.dayview { display:grid; gap:32px; margin-top:32px; }
+.times { list-style:none; padding:0; margin-top:10px; }
+.times li { display:grid; grid-template-columns:68px 34px 1fr; gap:0 12px; padding:14px 0; border-top:1px solid var(--line); }
+.times time { color:var(--slate); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.times .dose { justify-self:center; margin-top:4px; }
+.times .dose.activity { margin-top:1px; }
+.outcome { font-weight:500; }
+.side { display:grid; gap:28px; align-content:start; }
+.hours { display:flex; gap:4px; margin:12px 0 8px; }
+.hours i { flex:1; height:14px; border-radius:4px; border:1px solid var(--slate); background:linear-gradient(90deg, var(--pine) calc(var(--h) * 100%), transparent 0); }
+.tell { padding-left:18px; margin-top:8px; }
+.tell li + li { margin-top:5px; }
+
+/* ---------- the plan: the doctor's words beside what the coach does ---------- */
+.pairs { margin-top:28px; border-bottom:1px solid var(--line); }
+.pair { display:grid; gap:14px; padding:22px 0; border-top:1px solid var(--line); }
+.heads { display:none; }
+blockquote { font:400 19px/1.4 var(--serif); max-width:28ch; text-wrap:pretty; }
+blockquote.unclear { font:400 16px/1.5 Hanken, sans-serif; color:var(--alert); }
+.what { display:flex; gap:12px; }
+.what .dose { margin-top:4px; }
+.what .dose.activity { margin:1px 5px 0; }
+.fields { display:grid; gap:14px; margin:16px 0 4px; }
+.days { display:grid; grid-template-columns:repeat(7, 1fr); gap:5px; }
+.days button { font:inherit; font-size:15px; font-weight:550; min-height:44px; padding:0; border-radius:10px; border:1px solid var(--field); background:var(--white); color:var(--pine); cursor:pointer; }
+.days button[aria-pressed=true] { background:var(--pine); border-color:var(--pine); color:#fff; }
+.also { margin-top:30px; }
+.also ul { padding-left:18px; margin-top:8px; }
+.also li + li { margin-top:3px; }
+
+/* ---------- add instructions ---------- */
+.add { max-width:520px; margin-top:24px; display:grid; gap:20px; }
+.drop { position:relative; border:1.5px dashed var(--field); border-radius:14px; background:var(--white); padding:26px 20px; text-align:center; }
+.drop input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.drop:focus-within, .drop:hover { border-color:var(--pine); background:var(--glass); }
+.drop b { display:block; overflow-wrap:anywhere; }
+
+/* ---------- calendar ---------- */
+.sched { margin-top:28px; border-bottom:1px solid var(--line); }
+.sched > div { display:grid; gap:10px; padding:16px 0; border-top:1px solid var(--line); align-items:center; }
+.sched .cells { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; }
+.sched .cell { display:flex; flex-direction:column; align-items:center; gap:6px; padding:8px 0 10px; border-radius:10px; min-height:64px; font-size:14px; }
+.sched .cell.on { background:var(--white); }
+.sched .cell:not(.on) { color:var(--slate); }
+.sched .slot { flex:1; display:grid; place-items:center; }
+
+/* ---------- log: a sheet of paper for the doctor ---------- */
+.sheet { background:var(--white); border:1px solid var(--line); border-radius:4px; margin-top:26px; padding:4px 20px; }
+.sheet h2 { font-size:18px; line-height:1.35; }
+.sheet section { display:grid; gap:8px; padding:20px 0; }
+.sheet section + section { border-top:1px solid var(--line); }
+.sheet p { overflow-wrap:anywhere; }
+.sheet p + p { margin-top:4px; }
+.sheet .coach { color:var(--slate); }
+
+/* ---------- messages, on the sample day only ---------- */
+.thread { display:flex; flex-direction:column; gap:5px; height:min(440px, 56vh); overflow-y:auto; background:var(--white); border:1px solid var(--line); border-radius:14px; padding:14px; }
+.thread.solo { height:auto; margin-top:16px; max-width:330px; }
+.bubble { max-width:82%; padding:8px 13px; border-radius:17px; line-height:1.4; overflow-wrap:anywhere; align-self:flex-start; background:var(--porcelain); }
+.bubble.patient { align-self:flex-end; background:var(--pine); color:#fff; }
+.thread .when { align-self:center; font-size:13px; color:var(--slate); margin:8px 0 2px; }
+.thread .card { width:min(300px, 82%); border-radius:14px; border:1px solid var(--line); }
+.chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
+.chip { font:inherit; font-size:14px; text-align:left; color:var(--pine); background:var(--glass); border:1px solid transparent; border-radius:17px; padding:7px 13px; min-height:36px; cursor:pointer; }
+.chip:hover { border-color:var(--pine); }
+.say { display:flex; gap:8px; margin-top:12px; }
+.say input { flex:1; min-width:0; }
+.fine { font-size:14px; color:var(--slate); margin-top:12px; }
+
+/* ---------- sign-up ---------- */
+.welcome { display:grid; gap:28px; }
+.welcome .brand { margin-bottom:26px; }
+.welcome form { margin-top:24px; }
+.welcome .btn.main { width:100%; margin-top:18px; }
+.code { font-size:20px !important; letter-spacing:.3em; text-indent:.3em; text-align:center; font-weight:550; }
+.box { display:grid; grid-template-rows:repeat(2, 42px); grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; background:var(--white); border:1px solid var(--line); border-radius:14px; padding:5px; }
+.box div { display:grid; place-items:center; border-radius:9px; }
+.box .ahead { background:var(--glass); }
+.box .ahead .dose { opacity:.6; }
+.box .dose { transform:scale(.8); animation:fill .7s cubic-bezier(.3,.7,.2,1) both; animation-delay:calc(var(--i) * .16s + .3s); }
+.box .ahead .dose { animation:none; }
+@keyframes fill { from { --f:0; } to { --f:1; } }
+
+@media (min-width:640px) {
+  main { padding:100px 32px 72px; }
+  #bar { inset:0 0 auto; border-top:0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; padding:0 max(32px, calc((100% - 896px) / 2)); }
+  #bar .brand { display:flex; }
+  nav { margin-right:-13px; }
+  .welcome form { max-width:330px; }
+  nav button { flex:none; min-height:60px; }
+  .organizer { padding:6px; gap:5px; }
+  .organizer button { min-height:132px; }
+  .organizer .short { display:none; }
+  .organizer .long { display:inline; }
+  .times li { grid-template-columns:76px 36px 1fr; }
+  .fields { grid-template-columns:136px 1fr; }
+  .sheet { padding:8px 32px; }
+}
+@media (min-width:860px) {
+  .dayview { grid-template-columns:1.6fr 1fr; gap:64px; }
+  .heads, .pair { grid-template-columns:1fr 1.3fr; gap:48px; }
+  .heads { display:grid; padding-bottom:9px; font-size:14px; color:var(--slate); }
+  .sched > div { grid-template-columns:200px 1fr; gap:24px; }
+  .sheet section { grid-template-columns:160px 1fr; gap:24px; }
+  .welcome { grid-template-columns:1fr 216px; gap:96px; align-items:center; min-height:calc(100vh - 96px); }
+  body:has(.welcome) main { max-width:800px; padding-top:48px; padding-bottom:48px; }
+  .box { grid-template:repeat(7, 54px) / 1fr 1fr; grid-auto-flow:row; order:2; padding:7px; gap:5px; border-radius:20px; }
+  .box div { border-radius:13px; }
+  .box .dose { transform:none; }
+}
+@media (prefers-reduced-motion:reduce) { *, .box .dose { animation-duration:0s !important; animation-delay:0s !important; transition:none !important; } }

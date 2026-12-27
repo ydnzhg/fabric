@@ -1,5 +1,5 @@
 import pytest
-from conftest import FakeAI, ready, said
+from conftest import FakeAI, ready, run_until, said
 
 import rules
 from models import DayRecord, Level, Plan, SymptomReport, SymptomRule
@@ -40,7 +40,7 @@ def test_emergency_works_without_ai_and_pauses(tmp_path):
     c.handle("I have chest pain")
     assert "call 911 now" in said(c) and ai.calls == 0
     before = len(c.s.messages)
-    c.next_event()
+    run_until(c, "21:00")
     assert len(c.s.messages) == before              # no reminders while paused
     assert "I have chest pain" in c.day.coach_notes[0]
     c.handle("START")
@@ -93,7 +93,7 @@ def test_unknown_message_keeps_the_task_open(tmp_path):
 def test_stop_silences_everything_except_safety(coach):
     coach.handle("STOP")
     before = len(coach.s.messages)
-    coach.next_event()
+    run_until(coach, "08:40")
     coach.handle("took it")
     assert [m.sender for m in coach.s.messages[before:]] == ["patient"]
     assert coach.day.tasks[0].status == "done"      # still logged

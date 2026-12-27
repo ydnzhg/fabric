@@ -1,7 +1,7 @@
 """Safety and reminder rules. No AI calls and no file access, so every rule here
 can be read, tested, and changed on its own.
 
-The keyword lists and thresholds are demo values. No clinician has reviewed them.
+The keyword lists and thresholds are starting values. No clinician has reviewed them.
 """
 import re
 from datetime import date, timedelta

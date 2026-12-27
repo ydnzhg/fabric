@@ -117,6 +117,7 @@ class TaskRecord(BaseModel):
 
 class DayRecord(BaseModel):
     date: str                       # "2026-03-03"
+    opened: bool = False            # today's tasks have been listed
     tasks: list[TaskRecord] = []
     sleep_hours: float | None = None
     asked_sleep: bool = False
@@ -133,14 +134,14 @@ class DayRecord(BaseModel):
 class Message(BaseModel):
     sender: Literal["coach", "patient"]
     text: str
-    at: str                         # demo time, ISO
+    at: str                         # ISO, to the minute
     image: str | None = None        # file name of a recap card
     delivered: bool = True
 
 
 class SignupCode(BaseModel):
     value: str
-    expires: float                  # real clock, not the demo clock
+    expires: float
     tries_left: int = 5
 
 
@@ -150,11 +151,8 @@ class State(BaseModel):
     verified: bool = False
     code: SignupCode | None = None
     sessions: list[str] = []
-    now: str = "2026-02-28T18:00"   # demo clock: the evening after the visit
     paused: Literal["stop", "safety"] | None = None
     plan: Plan = Field(default_factory=Plan)
     draft: Plan | None = None       # extracted but not confirmed; never used for reminders
-    draft_is_sample: bool = False
-    seed_pending: bool = False      # demo only: load the two sample log days before Tuesday
     messages: list[Message] = []
     days: dict[str, DayRecord] = {}

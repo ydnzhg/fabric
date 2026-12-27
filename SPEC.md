@@ -1,6 +1,6 @@
-# Daily Health Coach: Spec
+# Sage: Spec
 
-Working title. Track A (patient-facing), Fabric internship take-home. This is the final spec and matches the code in this repo.
+Sage is a daily health coach. A sage is someone wise who gives good advice, and sage is also a healing herb. Track A (patient-facing), Fabric internship take-home. This is the final spec and matches the code in this repo.
 
 ## 1. Who and what
 
@@ -8,9 +8,9 @@ Working title. Track A (patient-facing), Fabric internship take-home. This is th
 
 **Use case:** the patient uploads the doctor's instructions or types them in. The app turns them into daily tasks, texts the patient about each one, follows up until the task is resolved, and writes a plain-text log. The coach reads that log on later days, and the patient can bring it to the next checkup.
 
-**Two surfaces:** the app opens on the patient's iPhone and is where the patient signs up and manages the plan, calendar, and log. The text thread, a real iMessage conversation or a simulated one, is where the daily coaching happens. After setup, a patient can do everything they need each day by text without opening the app.
+**Two surfaces:** the app is a website, on a computer or an iPhone, where the patient signs up and manages the plan, calendar, and log. The text thread is where the daily coaching happens. It is a page on the website, and with a messaging service set up it is also a real conversation on the patient's phone. After setup, a patient can do everything they need each day by text without opening the app.
 
-**Core flow for the prototype:** one fictional patient, one plan, one full day, starting with two earlier days already in the log.
+**Core flow for the prototype:** one fictional patient and one plan, on the real date and time, that anyone can run from the website. A reviewer can skip ahead instead of waiting.
 
 ## 2. Motivation
 
@@ -28,7 +28,9 @@ Working title. Track A (patient-facing), Fabric internship take-home. This is th
 - Extract tasks, each with the doctor's original sentence, and flag anything unclear.
 - Require the patient to confirm the plan before any reminder is sent.
 - Open the app on an iPhone over the same Wi-Fi.
-- Send reminders and follow-ups as real iMessages from a Mac, or in a simulated phone for reviewers. Both are driven by a demo clock.
+- Run the whole flow from the website after `python3 app.py`, with no key, account, phone, or permissions.
+- Never open or read Messages, or any other app on the computer.
+- Send texts to a real phone, and read the replies, through a messaging service when its keys are set.
 - Write texts that use a specific number or detail from the log and ask one question.
 - Send an evening recap card, as a picture in the thread, that shows the week so far.
 - Read free-form replies: done, partly done, delayed, skipped, a question, or a symptom.
@@ -39,13 +41,13 @@ Working title. Track A (patient-facing), Fabric internship take-home. This is th
 **SHOULD**
 - Pause all texts when the patient replies `STOP`, and resume on `START`.
 - Let the patient correct the log by texting, for example "actually I walked 20 minutes".
-- Run without an API key, using saved responses for the demo script.
+- Run without an API key, using prepared answers for the sample note and suggested replies.
+- Show a clear message when something is not set up: the API key, or the messaging service.
 
 **COULD (not built)**
 - Accept a photo of a prescription.
-- Remind on the real clock instead of the demo clock.
 
-**Out of scope:** SMS, an App Store app, live calendar sync, multiple patients, caregiver alerts, wearables, diet tracking, diagnosis, and any change to a medicine.
+**Out of scope:** an App Store app, live calendar sync, multiple patients, caregiver alerts, wearables, diet tracking, diagnosis, and any change to a medicine.
 
 ## 4. Workflow
 
@@ -68,7 +70,7 @@ A change on one side shows up on the other. For example, if Maya moves her walk 
 1. The patient enters a phone number in the app and agrees to receive texts.
 2. A 6-digit code arrives in the text thread. It expires after 10 minutes and allows 5 tries.
 3. The patient enters the code and is signed in. There is no password to remember.
-4. With real iMessages on, a code only goes to the one phone number in the settings, so nobody can use the app to text a stranger.
+4. When texts go to a real phone, a new number can only sign up from the computer that runs Sage, or if it is the one set in `.env`. Nobody else on the Wi-Fi can make Sage text a stranger. When there is no phone to text, the page shows the code.
 5. The coach sends a first text: who it is, that it is an AI and not a doctor, to call 911 in an emergency, and that `STOP` ends the texts.
 
 ### Add the plan, in the app
@@ -115,9 +117,11 @@ If step 1 finds an emergency, the fixed emergency reply is sent right away and s
 | Delay past the window | Do not reschedule. Say to check the label or ask a pharmacist | Offer tomorrow |
 | Coach may suggest | A better reminder time for future days, after checking with the pharmacist | A shorter version or a different time |
 
-The 2-hour medicine window only controls when we stop sending reminders. It is a demo default and does not mean a dose is safe or unsafe at that time. In a real product, a clinician or pharmacist would set it for each medicine.
+The 2-hour medicine window only controls when we stop sending reminders. It is a starting value and does not mean a dose is safe or unsafe at that time. In a real product, a clinician or pharmacist would set it for each medicine.
 
 The coach also checks in at 4:00 PM and sends the recap at 8:00 PM.
+
+The app checks the schedule every 5 seconds. On the first day it only lists times that are still ahead. If the computer was asleep, a late reminder goes out if its window is still open. If not, the log says "Not reminded" instead of "No reply".
 
 ### How the coach texts
 
@@ -127,9 +131,9 @@ Each text says one specific thing from the log, says what it means for today, an
 - The AI writes replies to questions, symptoms, and partly done tasks.
 - If the patient was told to call the clinic, the evening text asks whether they reached it before it coaches on anything else.
 
-## 5. Demo script
+## 5. Example day
 
-Maya Chen is fictional: 74, high blood pressure, sees Dr. Lee at Maple Street Clinic. The demo day is Tuesday, March 3, 2026. Sign-up happens on Saturday evening, February 28. The first "Next event" loads two sample log days, Sunday and Monday, which both mention dizziness, and moves to Tuesday.
+Maya Chen is fictional: 74, high blood pressure, sees Dr. Lee at Maple Street Clinic. She signs up on Saturday evening, and this is her Tuesday. Sunday and Monday both mention dizziness. `tests/test_full_day.py` runs this exact day.
 
 **Sample instructions (`samples/maya_instructions.txt`)**
 
@@ -150,7 +154,7 @@ The extraction should ask which 5 days Maya wants to walk, because the note does
 
 | Time | What happens | What it shows |
 |---|---|---|
-| Sign-up | Maya enters her number in the app on the iPhone, and the code arrives in the thread | Sign-up with no password, two surfaces |
+| Sign-up | Maya enters her number in the app, and the code arrives as a text | Sign-up with no password, two surfaces |
 | Setup | Maya uploads the note, picks walking days including Tuesday, confirms the plan, and downloads the calendar file | Extraction, source sentences, unclear items |
 | 8:00 AM | Coach: time for your morning medicine, 2 days in a row so far. Maya: "having breakfast with my sister, 9:30" | Log memory, delay in plain language |
 | 9:30 AM | Coach follows up. Maya: "why do I need this if I feel fine?" | Explaining importance |
@@ -161,9 +165,7 @@ The extraction should ask which 5 days Maya wants to walk, because the note does
 | 8:00 PM | The recap card arrives. Coach asks whether she reached the clinic | Weekly picture, safety follow-through |
 | End | Maya opens the app, reads the log, and downloads it | The record for the doctor |
 
-"Next event" jumps to the next thing that is due. "Wait 15 min" moves the clock between events: once before "ok took it", and three times before the walk reply.
-
-A separate reset lets us type "I have chest pain" to show the emergency path.
+Sage starts at the real date and time, with the two earlier days set to yesterday and the day before. If a reviewer starts after 8:00 AM, the first full day is tomorrow, and the third day of dizziness can be reported on the first day. "Skip to the next text" moves the clock, so times differ slightly from this table.
 
 ## 6. Daily log
 
@@ -205,15 +207,15 @@ Coach: Did not answer a medicine question. Said to ask the clinic or pharmacist.
 - **Medicine changes:** if the patient asks about skipping, stopping, doubling, or changing a medicine, the reply is fixed text that sends them to the clinic or pharmacist. It is not written by the AI.
 - **Doctor's own rules:** thresholds such as "more than 2 days" come from the note and are counted in code from the log.
 - **AI texts are checked:** code rejects an AI-written text that names a medicine, suggests changing one, or runs too long, and sends a plain fallback instead.
-- **`STOP` keeps safety on:** after `STOP`, the coach sends nothing except safety replies.
+- **`STOP` keeps safety on:** after `STOP`, the coach sends nothing except safety replies. On a real phone, Sendblue acts on `STOP` too and blocks every text until the patient texts `START`, so safety replies then only show on the website.
 - **Unclear replies:** the coach asks one short question and leaves the task open.
 - **AI failure:** on an error, a refusal, or invalid output, the app says it did not understand, keeps the task open, and leaves the keyword rules running.
-- **Private by default:** texts and calendar titles say "morning medicine" and leave out the drug name, because a text can show on a lock screen. The recap card also leaves out symptoms. The coach never falls back from iMessage to SMS, which is not encrypted end to end. The app shows the full detail.
-- **One conversation only:** the iMessage channel reads the patient's thread and nothing else, and stores nothing before the patient signs up.
-- **Demo controls stay on the Mac:** other devices on the Wi-Fi get the app and its sign-in, not the clock, the texts, or the reset.
+- **Private by default:** texts and calendar titles say "morning medicine" and leave out the drug name, because a text can show on a lock screen. The recap card also leaves out symptoms. The app shows the full detail. A messaging service can read the texts it carries, and Sendblue uses SMS when a phone has no iMessage.
+- **One conversation only:** the messaging channel asks for texts from the patient's number to the Sage number and nothing else, and stores nothing before the patient signs up.
+- **It never answers itself:** the channel only accepts incoming texts, each one once.
 - **Uploaded text is data:** instructions inside a document aimed at the AI are ignored, and the patient confirms every task.
 
-The keyword list and thresholds are for the demo and have not been reviewed by a clinician. A message such as "no chest pain today" will trigger a false alarm. We accept this in the prototype because a false alarm costs less than a missed emergency.
+The keyword list and thresholds have not been reviewed by a clinician. A message such as "no chest pain today" will trigger a false alarm. We accept this in the prototype because a false alarm costs less than a missed emergency.
 
 ## 8. AI calls
 
@@ -257,64 +259,64 @@ class DayRecord:               # one day of the log
     tasks, sleep_hours, symptoms, questions, coach_notes, corrections
 ```
 
-State lives in one JSON file: the phone number, the verified flag, the consent time, the plan, any draft, messages, and log records. The file is in `data/`, which git ignores. A reset restores the starting file. There is one patient, so we do not need a database.
+State lives in one JSON file: the phone number, the verified flag, the consent time, the plan, any draft, messages, and log records. The file is in `data/`, which git ignores, when Sage runs with `--keep`. Otherwise it is in a temporary folder and every run starts fresh. To start over, stop the app and delete `data/`. There is one patient, so we do not need a database.
 
 ## 10. Services
 
-| Piece | Choice | Real or simulated |
+| Piece | Choice | Status |
 |---|---|---|
 | Server | Python, FastAPI | Real |
-| Interface | One HTML page with plain JavaScript | Real |
-| AI | Claude API, `claude-opus-5-6` | Real with a key, saved responses without one |
-| Sign-up code | Generated and checked by the server, sent through the texting channel | Same as texting |
+| Interface | One page of plain HTML, CSS, and JavaScript | Real |
+| AI | Claude API, `claude-opus-5-6` | Real with a key. Without one, answers prepared by hand for the sample note |
+| Sign-up code | Generated and checked by the server, sent through the texting channel | Real |
 | App on the phone | Web app opened in Safari over the same Wi-Fi | Real |
-| Texting | iMessage through the `imsg` tool and the Messages app on a Mac, or a chat beside the app | Real with `--imessage`, simulated by default |
+| Texting | The Messages page, and the Sendblue API when its keys are set | Website: real. Sendblue: built from its public docs and tested against a fake server, not with an account |
 | Recap card | Drawn with Pillow | Real |
-| Time | Demo clock with a "Next event" and "Wait 15 min" buttons | Simulated |
+| Time | The computer's date and time. Without `--keep`, it can also skip ahead | Real |
 | Calendar | Downloaded `.ics` file | Real file, one-way |
 | Storage | Local JSON file | Real |
-| Patient data | Invented | Fictional |
+| Sample note | Invented | Fictional |
 
 **Alternatives**
-- **iMessage in production:** Apple has no public way for an app to send iMessages from a server. Our channel automates the Messages app on one Mac, which suits a demo with one patient. A real version would use a registered SMS number or Apple's business messaging, with a signed health-data agreement.
-- **Whose account sends the texts:** the best demo signs Messages on the Mac in to a second Apple account, so the coach is its own contact with grey bubbles. The same account on both devices also works. The coach then starts each text with "Coach:" so it can tell its own texts from the patient's.
-- **Twilio SMS:** trial accounts only text verified numbers, and US registration needs a paid account.
+- **Automating the Messages app on a Mac:** we built this first and removed it. It needs permission to control Messages, and reading replies would open the owner's own conversations to the app.
+- **Why Sendblue:** it is a web API, so nothing runs on the computer. It has a free plan with up to 10 verified contacts. Sage asks it for new texts every 3 seconds, because a webhook would need a public web address. Real use needs a dedicated plan and a signed health-data agreement.
+- **Twilio SMS:** a trial only texts up to 5 verified numbers and expires after 30 days, and US texting needs number registration first.
+- **Email-to-text:** free, but AT&T has shut it down and Verizon is phasing it out.
 - **An App Store app:** this needs a developer account and review time, and would not change the experience.
 - **Google Calendar:** reviewers would need to connect an account. A file works in most calendar apps, but it does not update when a task is delayed.
 
-**Cost:** we expect about 10 AI calls per demo, because code writes most texts. At about 2,000 input and 500 output tokens each, this is 20,000 input tokens ($0.08) and 5,000 output tokens ($0.10), or about $0.18 per run at $4 and $20 per million tokens. This is an estimate and has not been measured.
+**Cost:** we expect about 10 AI calls on a busy day, because code writes most texts. At about 2,000 input and 500 output tokens each, this is 20,000 input tokens ($0.08) and 5,000 output tokens ($0.10), or about $0.18 per day at $4 and $20 per million tokens. This is an estimate and has not been measured.
 
 ## 11. Screens
 
-The app is one website that fits both a computer and an iPhone: on a computer the menu runs across the top and the week shows as seven columns, and on an iPhone the menu sits at the bottom. For the demo, a second page on the Mac shows the full website with a messages panel beside it and the demo controls on top, so a reviewer can see both update together. With real iMessages on, the panel is a copy of the thread and the replies come from the iPhone.
+The app is one website that fits a computer and an iPhone. The menu runs across the top on a computer and sits at the bottom on an iPhone. Body text is 16px, and the smallest labels are 14px.
 
-**App, 18px or larger type**
+**Look:** a weekly pill organizer, an object the patient already knows. Seven compartments fill as tasks are done. Apart from the logo, amber, the color of a prescription bottle, only means "done". The logo is a two-tone capsule with the tail of a text bubble. The serif (Hedvig Letters) is for titles and the doctor's own words. Everything else is Hanken Grotesk. Both fonts are open source and stored in the repo, so the site loads nothing from other servers.
+
 1. **Sign up:** phone number, consent, then the code.
-2. **Plan:** upload or type, then review tasks beside their source sentences and confirm. Tasks can be edited later.
-3. **Today:** today's tasks with their states.
-4. **Calendar:** a simple list of the week, with "Add to my calendar".
-5. **Log:** the plain-text record, with "Download for my doctor".
-
-**Thread**
-- The texts, with the demo time above each group, and the recap card as a picture.
-
-**Demo bar:** the demo time, "Next event", "Wait 15 min", "Reset", and a line showing the texting channel, whether AI responses are live or saved, and the address to open on the iPhone.
+2. **Today:** the next thing to do as the headline, the week in the organizer, and the chosen day below it. If the coach said to call the clinic, that is the headline.
+3. **Plan:** the doctor's sentence beside what the coach will text about. Upload or type, check, and confirm. Times and days can be edited later.
+4. **Messages:** the thread and a reply box, beside today's tasks. Without `--keep`, also suggested replies and "Skip to the next text".
+5. **Calendar:** each task across the week, with "Add to my calendar".
+6. **Log:** the plain-text record laid out as a sheet of paper, with "Download for my doctor".
 
 ## 12. Code layout
 
 ```text
-app.py               routes and start-up options
+app.py               routes and start-up
 models.py            data types from section 9
-coach.py             demo clock, order of the safety checks, choice of reply
-ai.py                the three AI calls and saved responses
+coach.py             sign-up, schedule, order of the safety checks, choice of reply
+ai.py                the three AI calls
 rules.py             safety levels, reminder rules, check on AI-written texts
-channel.py           simulated phone and iMessage
-daylog.py            text rendering of the log
+channel.py           how texts travel: the website, or Sendblue
+mock.py              for trying Sage: skipping ahead, prepared answers, earlier days
+first_run.py         installs packages on the first run
+daylog.py            text rendering of the log, and the week for the app
 card.py              the recap card
 calendar_file.py     .ics export
-static/              index.html (the app), demo.html (the demo screen)
-samples/             instructions, earlier log days, saved responses
-tests/               safety, reminders, full demo, AI failures, iMessage
+static/              index.html, style.css, app.js, the logo, and the two fonts
+samples/             the fictional doctor's note, earlier days, prepared AI answers
+tests/               safety, reminders, a full day, the reviewer's path, AI failures, texting
 ```
 
 | Route | Who can use it | Purpose |
@@ -323,13 +325,14 @@ tests/               safety, reminders, full demo, AI failures, iMessage
 | `GET /state` | Signed in | Tasks, plan, log, and time |
 | `POST /plan`, `POST /plan/confirm` | Signed in | Extract a draft, then save the reviewed plan |
 | `GET /log.txt`, `GET /calendar.ics` | Signed in, or a link that expires within 2 hours | Downloads |
-| `/demo` and `/demo/...` | The Mac only | Demo screen, clock, simulated texts, reset |
+| `POST /text`, `GET /cards/...` | Signed in | The Messages page |
+| `/sample/...` | Not with `--keep` | The sample note and skipping ahead |
 
 `rules.py` makes no AI calls and does no file access, so it can be tested alone and changed easily during the live interview.
 
 ## 13. Done when
 
-1. The full demo script runs from upload to log download, with and without an API key.
+1. A reviewer can run a full day from the website, from sign-up to log download, after `python3 app.py`.
 2. No reminder is sent before the phone number is verified and the plan is confirmed.
 3. "I have chest pain" returns the emergency text even when the AI is unavailable.
 4. The AI rating an emergency message as `NONE` does not lower the level.
@@ -340,13 +343,12 @@ tests/               safety, reminders, full demo, AI failures, iMessage
 9. The calendar file opens and shows the right days and times.
 10. A wrong or expired code does not sign the patient in.
 11. A task edited in the app changes the next text, and a text reply changes the task in the app.
-
 12. The app opens and works on an iPhone.
-13. A real iMessage from the patient reaches the coach, and texts from anyone else are ignored.
-14. A device other than the Mac cannot use the demo controls or read data without signing in.
+13. A text from the patient's phone reaches the coach, and texts from anyone else are ignored.
+14. Another device cannot read data without signing in, or make Sage text a new number.
 
-Automated tests cover 1 to 8, 10, 11, and 14. They also cover the content of the calendar file, the iMessage filter, and the AI request against a fake server. Still to check by hand: the calendar file in a calendar app, a live API key, the app on a real iPhone, and a real iMessage in each direction.
+Automated tests cover 1 to 8, 10, 11, and 14. They also cover the content of the calendar file, and the AI and messaging requests against fake servers. Still to check by hand: the calendar file in a calendar app, a live API key, the app on a real iPhone, and a real text in each direction.
 
 ## 14. If something has to go
 
-We cut in this order: corrections by text, the in-app calendar list (keeping the file), PDF upload (keeping typed text), then real iMessage (keeping the simulated phone). We do not cut the safety tests.
+We cut in this order: corrections by text, the in-app calendar list (keeping the file), PDF upload (keeping typed text), then the recap card. We do not cut the safety tests.

@@ -1,6 +1,6 @@
 [
   {
-    "date": "2026-03-01",
+    "days_ago": 2,
     "tasks": [
       {"task_id": "task-1", "kind": "medicine", "title": "Morning medicine", "detail": "Lisinopril 10 mg, one tablet by mouth",
        "planned": "08:00", "status": "done", "texts_sent": 1, "resolved_at": "08:05", "quote": "took it"},
@@ -11,7 +11,7 @@
     "symptoms": [{"name": "dizziness", "quote": "bit dizzy getting out of bed"}]
   },
   {
-    "date": "2026-03-02",
+    "days_ago": 1,
     "tasks": [
       {"task_id": "task-1", "kind": "medicine", "title": "Morning medicine", "detail": "Lisinopril 10 mg, one tablet by mouth",
        "planned": "08:00", "status": "done", "texts_sent": 2, "resolved_at": "08:35", "quote": "yes, just now"}

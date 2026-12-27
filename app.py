@@ -1,7 +1,10 @@
-"""The web server. Run it with:  python app.py   (add --phone to open the app on your iPhone)
+"""The web server.
 
-The patient's app needs a sign-in. The /demo pages control the clock and the
-simulated phone, and only answer requests from this computer.
+    python app.py          real date and time, everything on the website, nothing to set up
+    add --keep             remember everything between runs, for using Sage day to day
+    add --phone            also open the site from a phone on the same Wi-Fi
+
+To text a real phone as well, put the Sendblue keys in .env (see .env.example).
 """
 import argparse
 import hashlib
@@ -10,22 +13,29 @@ import io
 import os
 import secrets
 import socket
-import subprocess
+import tempfile
 import time
 from datetime import timedelta
 from pathlib import Path
 
+if __name__ == "__main__":
+    import first_run
+    first_run.ensure_packages()
+
 from dotenv import load_dotenv
 from fastapi import Cookie, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
+import channel as texting
 import daylog
-from ai import AIError, make_ai
+import mock
+from ai import AIError, AISetupError, LiveAI
 from calendar_file import to_ics
-from channel import IMessageChannel, SimulatedChannel, digits
+from channel import digits
 from coach import Coach, SignupError
 from models import Task
 
@@ -43,17 +53,13 @@ class CodeIn(BaseModel):
     code: str
 
 
-class ConfirmIn(BaseModel):
-    tasks: list[Task]
-    new: bool                       # a new draft, or an edit to the current plan
-
-
-class MessageIn(BaseModel):
+class TextIn(BaseModel):
     text: str
 
 
-class AdvanceIn(BaseModel):
-    minutes: int
+class ConfirmIn(BaseModel):
+    tasks: list[Task]
+    new: bool                       # a new draft, or an edit to the current plan
 
 
 def file_key(hours_ago: int = 0) -> str:
@@ -63,8 +69,11 @@ def file_key(hours_ago: int = 0) -> str:
     return hmac.new(FILE_SECRET, str(hour).encode(), hashlib.sha256).hexdigest()
 
 
-def create_app(coach: Coach, app_url: str = "http://localhost:8000") -> FastAPI:
-    app = FastAPI(title="Daily Health Coach", docs_url=None, redoc_url=None, openapi_url=None)
+def create_app(coach: Coach, can_skip: bool = False) -> FastAPI:
+    app = FastAPI(title="Sage", docs_url=None, redoc_url=None, openapi_url=None)
+
+    def this_computer(request: Request) -> bool:
+        return request.client.host in ("127.0.0.1", "::1")
 
     def signed_in(session: str | None = Cookie(default=None)) -> None:
         if not session or session not in coach.s.sessions:
@@ -74,12 +83,6 @@ def create_app(coach: Coach, app_url: str = "http://localhost:8000") -> FastAPI:
         if not any(hmac.compare_digest(key.encode(), file_key(i).encode()) for i in (0, 1)):
             signed_in(session)
 
-    def this_computer(request: Request) -> None:
-        if request.client.host not in ("127.0.0.1", "::1"):
-            raise HTTPException(403, "The demo controls only work on the computer that runs the app.")
-
-    # ---------- the patient's app ----------
-
     @app.get("/")
     def index():
         return FileResponse(HERE / "static" / "index.html")
@@ -88,13 +91,20 @@ def create_app(coach: Coach, app_url: str = "http://localhost:8000") -> FastAPI:
     def icon():
         return FileResponse(HERE / "static" / "icon.png")
 
+    app.mount("/static", StaticFiles(directory=HERE / "static"))
+
     @app.post("/signup")
-    def signup(body: SignupIn):
+    def signup(body: SignupIn, request: Request):
+        # When texts go to a real phone, only this computer or the number in .env can start a new sign-up.
+        to_phone, here = coach.channel.to_phone, this_computer(request)
+        may_register = (here or can_skip and not to_phone
+                        or len(digits(body.phone)) == 10 and digits(body.phone) == digits(os.environ.get("PATIENT_PHONE")))
         try:
-            coach.signup(body.phone, body.consent)
+            coach.signup(body.phone, body.consent, may_register)
         except SignupError as e:
             raise HTTPException(400, str(e))
-        return {"ok": True, "simulated": coach.channel.name == "simulated"}
+        # With no phone to receive the code, the page shows it. Saved data only opens this way on this computer.
+        return {"ok": True, "code": coach.s.code.value if not to_phone and (here or can_skip) else None}
 
     @app.post("/verify")
     def verify(body: CodeIn, response: Response):
@@ -113,13 +123,21 @@ def create_app(coach: Coach, app_url: str = "http://localhost:8000") -> FastAPI:
             "today": daylog.long_date(day.date),
             "time": daylog.clock(coach.hhmm),
             "paused": s.paused,
+            "texts_problem": coach.channel.status,
             "plan": s.plan.model_dump(),
             "draft": s.draft.model_dump() if s.draft else None,
             "tasks": [{**t.model_dump(), "outcome": daylog.outcome(t)} for t in day.tasks],
             "sleep_hours": day.sleep_hours,
-            "for_doctor": [f"{x.name}: \"{x.quote}\"" for x in day.symptoms] + day.questions,
+            "call_clinic": coach.told_to_call,
+            "week": daylog.week(s.days, s.plan, coach.now.date()),
+            "for_doctor": [f"{x.name.capitalize()}: \"{x.quote}\"" for x in day.symptoms] + [f"Question: \"{q}\"" for q in day.questions],
             "log": daylog.render_log(s.days, s.plan),
             "file_key": file_key(),
+            "messages": [m.model_dump() for m in coach.s.messages],
+            "to_phone": coach.channel.to_phone,
+            "live_ai": isinstance(coach.ai, LiveAI),
+            "replies": mock.suggested_replies(coach) if can_skip else [],
+            "sample": {"skipped": bool(coach.clock.ahead), "walk_day": mock.next_walk_day(coach)} if can_skip else None,
         }
 
     @app.post("/plan", dependencies=[Depends(signed_in)])
@@ -144,10 +162,12 @@ def create_app(coach: Coach, app_url: str = "http://localhost:8000") -> FastAPI:
             raise HTTPException(400, "Add a file or type the instructions first.")
         try:
             return coach.add_plan(text, pdf).model_dump()
+        except AISetupError:
+            raise HTTPException(503, "The AI is not connected yet. Put a working ANTHROPIC_API_KEY in the .env file, then restart the app.")
         except AIError as e:
-            extra = " Without an API key, only the sample instructions work." if coach.ai.label == "saved" else ""
             print(f"Plan extraction failed: {e}")
-            raise HTTPException(502, "I could not read those instructions. Please try again." + extra)
+            raise HTTPException(502, "I could not read those instructions. Please try again." if isinstance(coach.ai, LiveAI) else
+                                "Without an API key, Sage can only read the sample note. Choose \"Use the sample note\".")
 
     @app.post("/plan/confirm", dependencies=[Depends(signed_in)])
     def confirm(body: ConfirmIn):
@@ -160,7 +180,7 @@ def create_app(coach: Coach, app_url: str = "http://localhost:8000") -> FastAPI:
     @app.get("/log.txt", dependencies=[Depends(can_download)])
     def log_file():
         return PlainTextResponse(daylog.render_log(coach.s.days, coach.s.plan) + "\n",
-                                 headers={"Content-Disposition": 'attachment; filename="health-log.txt"'})
+                                 headers={"Content-Disposition": 'attachment; filename="sage-log.txt"'})
 
     @app.get("/calendar.ics", dependencies=[Depends(can_download)])
     def calendar():
@@ -168,86 +188,77 @@ def create_app(coach: Coach, app_url: str = "http://localhost:8000") -> FastAPI:
             raise HTTPException(400, "Confirm the plan first.")
         return Response(to_ics(coach.s.plan, coach.now.date() + timedelta(days=0 if coach.day.tasks else 1)),
                         media_type="text/calendar",
-                        headers={"Content-Disposition": 'attachment; filename="health-plan.ics"'})
+                        headers={"Content-Disposition": 'attachment; filename="sage-plan.ics"'})
 
-    # ---------- demo controls, this computer only ----------
+    # ---------- the Messages page ----------
 
-    local = [Depends(this_computer)]
-
-    @app.get("/demo", dependencies=local)
-    def demo():
-        return FileResponse(HERE / "static" / "demo.html")
-
-    @app.get("/demo/state", dependencies=local)
-    def demo_state():
-        return {"messages": [m.model_dump() for m in coach.s.messages], "date": daylog.long_date(coach.now.date().isoformat()),
-                "time": daylog.clock(coach.hhmm), "ai": coach.ai.label, "channel": coach.channel.name,
-                "channel_status": coach.channel.status, "app_url": app_url, "confirmed": coach.s.plan.confirmed}
-
-    @app.post("/demo/message", dependencies=local)
-    def message(body: MessageIn):
-        if coach.channel.name != "simulated":
-            raise HTTPException(400, "Real texts are on. Reply from the iPhone.")
+    @app.post("/text", dependencies=[Depends(signed_in)])
+    def text(body: TextIn):
         if body.text.strip():
             coach.handle(body.text)
         return {"ok": True}
 
-    @app.post("/demo/next", dependencies=local)
-    def next_event():
-        coach.next_event()
-        return {"ok": True}
-
-    @app.post("/demo/advance", dependencies=local)
-    def advance(body: AdvanceIn):
-        coach.advance(max(1, min(body.minutes, 240)))
-        return {"ok": True}
-
-    @app.post("/demo/reset", dependencies=local)
-    def reset():
-        coach.reset()
-        return {"ok": True}
-
-    @app.get("/demo/cards/{name}", dependencies=local)
-    def card_image(name: str):
+    @app.get("/cards/{name}", dependencies=[Depends(signed_in)])
+    def card(name: str):
         if name not in [m.image for m in coach.s.messages if m.image]:
             raise HTTPException(404)
         return FileResponse(coach.path.parent / "cards" / name)
+
+    if can_skip:
+        @app.get("/sample/note")
+        def sample_note():
+            return FileResponse(HERE / "samples" / "maya_instructions.pdf", media_type="application/pdf")
+
+        @app.post("/sample/skip", dependencies=[Depends(signed_in)])
+        def skip():
+            if not coach.s.plan.confirmed:
+                raise HTTPException(400, "Add and confirm your plan first.")
+            if coach.s.paused:
+                raise HTTPException(400, "Texts are paused. Reply START to turn them back on.")
+            mock.skip_to_next_text(coach)
+            return {"ok": True}
 
     return app
 
 
 def phone_url(port: int) -> str:
-    """The address to open on the iPhone, using this Mac's name on the local network."""
-    try:
-        name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
-    except OSError:
-        name = ""
-    return f"http://{name + '.local' if name else socket.gethostname()}:{port}"
+    """The address to open on a phone on the same Wi-Fi. Choosing a route like this sends nothing."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))
+            return f"http://{probe.getsockname()[0]}:{port}"
+        except OSError:
+            return "not found. Is this computer on Wi-Fi?"
 
 
 def main() -> None:
     import uvicorn
     load_dotenv(HERE / ".env")
-    args = argparse.ArgumentParser(description="Daily Health Coach")
-    args.add_argument("--phone", action="store_true", help="let an iPhone on the same Wi-Fi open the app")
-    args.add_argument("--imessage", action="store_true", help="send real iMessages to PATIENT_PHONE (Mac only)")
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        os.environ.pop("ANTHROPIC_API_KEY", None)       # an empty line in .env must not hide another sign-in
+    args = argparse.ArgumentParser(description="Sage, a daily health coach")
+    args.add_argument("--keep", action="store_true", help="remember everything between runs, with no made-up days and no skipping")
+    args.add_argument("--phone", action="store_true", help="let a phone on the same Wi-Fi open the site")
     args.add_argument("--port", type=int, default=8000)
     opts = args.parse_args()
 
-    channel = SimulatedChannel()
-    if opts.imessage:
-        phone = os.environ.get("PATIENT_PHONE", "")
-        if len(digits(phone)) != 10:
-            raise SystemExit("Set PATIENT_PHONE in .env to the iPhone's number first. See .env.example.")
-        channel = IMessageChannel(phone, self_chat=os.environ.get("SELF_CHAT", "").lower() in ("1", "true", "yes"))
-    coach = Coach(make_ai(), channel, HERE / "data" / "state.json")
-    channel.start(coach.handle)
-
-    url = phone_url(opts.port) if opts.phone else f"http://localhost:{opts.port}"
-    print(f"\n  Website with texts beside it:  http://localhost:{opts.port}/demo")
-    print(f"  Website on its own:            {url}")
-    print(f"  Texts: {channel.name}    AI: {coach.ai.label}\n")
-    uvicorn.run(create_app(coach, url), host="0.0.0.0" if opts.phone else "127.0.0.1", port=opts.port, log_level="warning")
+    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    ai = LiveAI() if has_key else mock.SavedAI()
+    channel, where = texting.choose()
+    if opts.keep:
+        coach = Coach(ai, channel, HERE / "data" / "state.json")
+    else:       # a fresh start every time, kept away from real data
+        coach = Coach(ai, channel, Path(tempfile.mkdtemp(prefix="sage-")) / "state.json", mock.SkipClock())
+        coach.s.days = mock.earlier_days(coach.now.date())
+    coach.start()
+    print(f"\n  Open on this computer:  http://localhost:{opts.port}")
+    if opts.phone:
+        print(f"  Open on your phone:     {phone_url(opts.port)}")
+    print(f"\n  Texts:  {where}")
+    print(f"  AI:     {'live' if has_key else 'prepared answers for the sample note and suggested replies (no API key found)'}")
+    print("  Data:   " + ("saved in data/state.json" if opts.keep else "starts fresh each time"))
+    print("  Keep this running: texts go out at their real times. Press Ctrl + C to stop.\n", flush=True)
+    uvicorn.run(create_app(coach, can_skip=not opts.keep), host="0.0.0.0" if opts.phone else "127.0.0.1", port=opts.port, log_level="warning")
 
 
 if __name__ == "__main__":

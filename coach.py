@@ -1,22 +1,19 @@
-"""The coach: sign-up, the demo clock, and what happens to every incoming text."""
-import json
+"""The coach: sign-up, the daily schedule, and what happens to every incoming text."""
 import secrets
 import tempfile
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import card
 import daylog
 import rules
-from ai import AIError, normalize
+from ai import AIError
 from channel import digits
 from daylog import clock, hours
 from models import (DAYS, DayRecord, Level, Message, Plan, ReplyReading, SignupCode, State, SymptomReport, Task,
                     TaskRecord, TaskUpdate)
-
-SAMPLES = Path(__file__).parent / "samples"
 
 # ---------- fixed texts: never written by the AI ----------
 
@@ -39,7 +36,7 @@ MEDICINE_TEXT = ("I can't advise on changing, skipping, or adjusting a medicine.
 CLINIC_TEXT = "Please call {clinic} today and tell them about this. If it gets severe, call 911."
 CONFUSED = ("Sorry, I did not understand that. Reply \"done\", or a time like \"9:30\". If you feel unwell, call "
             "your clinic, or 911 in an emergency.")
-WELCOME = ("Hello, I am your Daily Health Coach. I am an AI, not a doctor. In an emergency, call 911. "
+WELCOME = ("Hello, I'm Sage, your daily health coach. I am an AI, not a doctor. In an emergency, call 911. "
            "Text STOP at any time to stop these texts.")
 
 
@@ -48,8 +45,8 @@ class SignupError(Exception):
 
 
 class Coach:
-    def __init__(self, ai, channel, path: Path | None = None):
-        self.ai, self.channel, self.path = ai, channel, path
+    def __init__(self, ai, channel, path: Path | None = None, clock=datetime.now):
+        self.ai, self.channel, self.path, self.clock = ai, channel, path, clock     # tests pass their own clock
         self.lock = threading.RLock()       # texts and the app can arrive at the same time
         self.last_code_at = 0.0
         self.s = State.model_validate_json(path.read_text()) if path and path.exists() else State()
@@ -59,17 +56,26 @@ class Coach:
             self.path.parent.mkdir(exist_ok=True)
             self.path.write_text(self.s.model_dump_json(indent=1))
 
-    def reset(self) -> None:
-        with self.lock:
-            self.s = State()
-            self.last_code_at = 0.0
-            self.save()
+    def start(self) -> None:
+        """Listen for texts and check the schedule every few seconds."""
+        if self.s.verified:
+            self.channel.connect(self.s.phone)
+        self.channel.start(self.handle)
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        while True:
+            try:
+                self.run_due()
+            except Exception as e:          # one bad tick must not stop the reminders
+                print(f"Schedule error: {type(e).__name__}: {e}")
+            time.sleep(5)
 
     # ---------- small helpers ----------
 
     @property
     def now(self) -> datetime:
-        return datetime.fromisoformat(self.s.now)
+        return self.clock().replace(second=0, microsecond=0)
 
     @property
     def hhmm(self) -> str:
@@ -85,36 +91,47 @@ class Coach:
         if self.s.paused == "stop" and not safety:
             return
         delivered = self.channel.send(text, str(image) if image else None)
-        self.s.messages.append(Message(sender="coach", text=text, at=self.s.now, delivered=delivered,
+        self.s.messages.append(Message(sender="coach", text=text, at=self._stamp(), delivered=delivered,
                                        image=image.name if image else None))
         self.save()
+
+    @property
+    def told_to_call(self) -> bool:
+        return any("call the clinic today" in n for n in self.day.coach_notes)
+
+    def _stamp(self) -> str:
+        return self.now.isoformat(timespec="minutes")
 
     def _fill(self, text: str) -> str:
         return text.format(clinic=self.s.plan.clinic_name)
 
     # ---------- sign-up ----------
 
-    def signup(self, phone: str, consent: bool) -> None:
+    def signup(self, phone: str, consent: bool, may_register: bool = True) -> None:
+        """Text a code. may_register=False (another device) only allows a number we already know."""
         with self.lock:
             if len(digits(phone)) != 10:
                 raise SignupError("Please enter a 10-digit phone number.")
             if not consent:
                 raise SignupError("Please agree to receive texts first.")
-            allowed = self.channel.allowed_phone
-            if allowed and digits(phone) != digits(allowed):
-                # Real texts are on. Never let a visitor make this Mac text a stranger.
-                raise SignupError("This demo can only text the phone number it was set up with.")
-            if allowed and time.time() - self.last_code_at < 20:
+            known = self.s.verified and digits(phone) == digits(self.s.phone)
+            if self.s.verified and not known:
+                raise SignupError("This coach is already set up for another phone number.")
+            if not known and not may_register:
+                # Never let a visitor on the Wi-Fi make Sage text a stranger.
+                raise SignupError("Please sign up on the computer that runs Sage first. Then you can sign in here.")
+            if time.time() - self.last_code_at < 20:
                 raise SignupError("I just sent a code. Please wait 20 seconds and try again.")
-            if self.s.verified and digits(phone) != digits(self.s.phone):
-                raise SignupError("This demo already has a patient. Reset it to use another number.")
             self.last_code_at = time.time()
-            self.s.phone, self.s.consent_at = phone, self.s.consent_at or self.s.now
+            if not known:
+                self.s.phone, self.s.consent_at = phone, self._stamp()
+            self.channel.connect(phone)
             self.s.code = SignupCode(value=f"{secrets.randbelow(10**6):06d}", expires=time.time() + 600)
-            text = f"Your Daily Health Coach code is {self.s.code.value}. It works for 10 minutes."
+            text = f"Your Sage code is {self.s.code.value}. It works for 10 minutes."
             self._send(text, safety=True)
             if not self.s.messages[-1].delivered:
-                raise SignupError("The code could not be sent. Check the connection on the Mac.")
+                self.last_code_at = 0.0
+                raise SignupError(f"The code could not be sent. {self.channel.status}")
 
     def verify(self, value: str) -> str:
         """Returns a session token for the browser."""
@@ -155,7 +172,6 @@ class Coach:
                 clinic_name=found.clinic_name or "your clinic", doctor_name=found.doctor_name or "your doctor",
                 tasks=tasks, sleep_goal_hours=found.sleep_goal_hours, notes=found.notes, questions=questions,
                 symptom_rules=[r for r in found.symptom_rules if squash(r.source_quote) in squash(text)])
-            self.s.draft_is_sample = normalize(text) == normalize((SAMPLES / "maya_instructions.txt").read_text())
             self.save()
             return self.s.draft
 
@@ -178,6 +194,7 @@ class Coach:
                 if not t.title.strip() or not rules.is_time(t.time):
                     raise ValueError("Please give each task a name and a time.")
             first_time = not self.s.plan.confirmed
+            self._open_today()              # a new plan starts tomorrow, so list today from the current one
             # The patient may edit the name, time, and days. The doctor's words stay as they were.
             saved = [known[t.id].model_copy(update={"title": t.title.strip(), "time": t.time,
                                                   "days": [d for d in DAYS if d in t.days]}) for t in tasks]
@@ -188,7 +205,7 @@ class Coach:
                 self.s.draft = None
             listing = " ".join(f"{t.title} at {clock(t.time)}." for t in saved)
             if first_time:
-                self.s.seed_pending = self.s.draft_is_sample
+                self._open_today(first_day=True)
                 self._send(f"Your plan is ready. {listing} I will text you at each time.")
             elif new:
                 self._send(f"Your new plan starts tomorrow. {listing}")
@@ -198,44 +215,55 @@ class Coach:
                     self._send("Your plan was updated. " + " ".join(f"{t.title} is now at {clock(t.time)}." for t in changed))
             self.save()
 
+    def _record_for(self, t: Task) -> TaskRecord:
+        return TaskRecord(task_id=t.id, kind=t.kind, title=t.title, detail=t.detail, planned=t.time,
+                          target_minutes=t.target_minutes, next_text=t.time)
+
+    def _todays_tasks(self, tasks: list[Task]) -> list[Task]:
+        return [t for t in tasks if DAYS[self.now.weekday()] in t.days]
+
     def _update_today(self, tasks: list[Task]) -> None:
         """Apply an edit to today, but only to tasks we have not texted about yet."""
-        kept = {t.id: t for t in tasks}
-        day = self.day
-        day.tasks = [r for r in day.tasks if r.task_id in kept or not r.is_open]
-        for r in day.tasks:
-            t = kept.get(r.task_id)
-            if t and r.is_open and r.texts_sent == 0 and t.time > self.hhmm:
+        day, kept, today = self.day, {t.id for t in tasks}, self._todays_tasks(tasks)
+        day.tasks = [r for r in day.tasks if not r.is_open or r.task_id in {t.id for t in today}
+                     or (r.texts_sent and r.task_id in kept)]
+        for t in today:
+            r = self._find(t.id)
+            if t.time <= self.hhmm:
+                continue
+            if r is None:
+                day.tasks.append(self._record_for(t))
+            elif r.is_open and r.texts_sent == 0:
                 r.title, r.planned, r.next_text = t.title, t.time, t.time
 
-    # ---------- the demo clock ----------
+    # ---------- the schedule ----------
 
-    def _open_day(self, d: date) -> None:
-        """Move to a new day and list its tasks."""
-        self.s.now = f"{d.isoformat()}T00:00"
-        self.day.tasks = [
-            TaskRecord(task_id=t.id, kind=t.kind, title=t.title, detail=t.detail, planned=t.time,
-                       target_minutes=t.target_minutes, next_text=t.time)
-            for t in self.s.plan.tasks if DAYS[d.weekday()] in t.days]
+    def run_due(self) -> None:
+        """Do everything that is due now. Called every few seconds."""
+        with self.lock:
+            if self.s.verified and self.s.plan.confirmed:
+                self._open_today()
+                self._tick()
 
-    def _events(self) -> list[int]:
-        """The minutes today when something is due."""
-        day, times = self.day, []
-        for r in day.tasks:
-            if r.is_open:
-                times.append(rules.window_closes(r.kind, r.planned))
-                if r.next_text and not self.s.paused:
-                    times.append(rules.minutes(r.next_text))
-        if day.tasks and not day.check_in_sent and not self.s.paused:
-            times.append(rules.CHECK_IN)
-        if day.tasks and not day.recap_sent and not self.s.paused:
-            times.append(rules.RECAP)
-        now = rules.minutes(self.hhmm)
-        return sorted(max(t, now) for t in times)
+    def _open_today(self, first_day: bool = False) -> None:
+        """List today's tasks, once a day. On the first day, leave out times that have already passed."""
+        day = self.day
+        if day.opened or not self.s.plan.confirmed:
+            return
+        for old in self.s.days.values():        # this computer was asleep or off when these should have closed
+            for r in old.tasks:
+                if r.is_open:
+                    r.status, r.next_text = "missed", None
+        day.opened = True
+        day.tasks = [self._record_for(t) for t in self._todays_tasks(self.s.plan.tasks)
+                     if not first_day or t.time > self.hhmm]
+        if first_day:
+            day.check_in_sent = rules.minutes(self.hhmm) >= rules.CHECK_IN
+            day.recap_sent = rules.minutes(self.hhmm) >= rules.RECAP
+        self.save()
 
     def _tick(self) -> None:
-        """Do everything that is due at the current time."""
-        day, now = self.day, rules.minutes(self.hhmm)
+        day, now, before = self.day, rules.minutes(self.hhmm), self.day.model_copy(deep=True)
         for r in day.tasks:
             if not r.is_open:
                 continue
@@ -245,7 +273,7 @@ class Coach:
                     day.coach_notes.append(f"Reminders were paused, so {r.title.lower()} was not followed up.")
             elif r.next_text and now >= rules.minutes(r.next_text) and not self.s.paused:
                 self._remind(r)
-        if day.tasks and now >= rules.CHECK_IN and not day.check_in_sent and not self.s.paused:
+        if day.tasks and rules.CHECK_IN <= now < rules.RECAP and not day.check_in_sent and not self.s.paused:
             day.check_in_sent = True
             yesterday = self.s.days.get((self.now.date() - timedelta(days=1)).isoformat())
             unwell = yesterday and yesterday.symptoms       # no symptom names: this can show on a lock screen
@@ -254,7 +282,8 @@ class Coach:
         if day.tasks and now >= rules.RECAP and not day.recap_sent and not self.s.paused:
             day.recap_sent = True
             self._recap()
-        self.save()
+        if day != before:
+            self.save()
 
     def _remind(self, r: TaskRecord) -> None:
         """Reminders are written by code, using numbers from the log."""
@@ -299,7 +328,7 @@ class Coach:
             parts.append(f"You've confirmed your medicine on {week.medicine_done} of {week.medicine_planned} days this week.")
         if week.activity_name and week.activity_total:
             parts.append(f"Your {week.activity_name.lower()} total is {week.activity_total} minutes.")
-        if any("call the clinic today" in n for n in day.coach_notes):
+        if self.told_to_call:
             parts.append(f"Were you able to reach {plan.clinic_name} today?")       # safety first, before any coaching
         elif plan.sleep_goal_hours and day.sleep_hours is not None and day.sleep_hours < plan.sleep_goal_hours:
             parts.append(f"Sleep was about {hours(plan.sleep_goal_hours - day.sleep_hours)} under your goal. "
@@ -308,46 +337,15 @@ class Coach:
             parts.append("How did today feel overall?")
         self._send(" ".join(parts), image=image)
 
-    def next_event(self) -> None:
-        """Jump to the next thing that happens, today or on a later day."""
-        with self.lock:
-            if not self.s.plan.confirmed:
-                return
-            for _ in range(8):
-                if events := self._events():
-                    self.s.now = f"{self.now.date().isoformat()}T{rules.hhmm(events[0])}"
-                    return self._tick()
-                self._next_day()
-
-    def _next_day(self) -> None:
-        if self.s.seed_pending:         # demo only: two sample days, then Tuesday, March 3
-            for raw in json.loads((SAMPLES / "earlier_days.json").read_text()):
-                self.s.days[raw["date"]] = DayRecord.model_validate(raw)
-            self.s.seed_pending = False
-            return self._open_day(date(2026, 3, 3))
-        self._open_day(self.now.date() + timedelta(days=1))
-
-    def advance(self, by: int) -> None:
-        """Let some minutes pass, running anything that comes due on the way."""
-        with self.lock:
-            target = self.now + timedelta(minutes=by)
-            if target.date() > self.now.date():
-                self._next_day() if self.s.plan.confirmed else setattr(self.s, "now", target.isoformat()[:16])
-                return self.save()
-            while self.s.plan.confirmed and (events := self._events()) and events[0] <= rules.minutes(target.strftime("%H:%M")):
-                self.s.now = f"{target.date().isoformat()}T{rules.hhmm(events[0])}"
-                self._tick()
-            self.s.now = target.isoformat()[:16]
-            self.save()
-
     # ---------- every incoming text ----------
 
     def handle(self, text: str) -> None:
         with self.lock:
             if not self.s.verified:
                 return                  # no consent yet, so we do not read or store it
+            self._open_today()
             text = text.strip()[:1000]
-            self.s.messages.append(Message(sender="patient", text=text, at=self.s.now))
+            self.s.messages.append(Message(sender="patient", text=text, at=self._stamp()))
             self.save()
             word = text.upper().strip(" .!")
             if word == "STOP":

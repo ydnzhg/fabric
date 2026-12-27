@@ -10,8 +10,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 from models import DayRecord, Plan
 
-BG, PANEL, INK, MUTED, FAINT, ACCENT = "#E9EEF8", "#FFFFFF", "#16213D", "#55607A", "#C9D2E4", "#2457C5"
-W, PAD = 1080, 48
+PORCELAIN, PINE, SLATE, LINE = "#EEF2F1", "#12343B", "#48636A", "#C6D3D2"       # the same colors as style.css
+AMBER, AMBER_PALE, AMBER_DARK = "#E8930C", "#F7C878", "#8A5200"
+W, PAD = 1080, 64
+FONTS = Path(__file__).parent / "static" / "fonts"
 
 
 @dataclass
@@ -58,11 +60,11 @@ def summarize(days: dict[str, DayRecord], plan: Plan, today: date) -> Week:
                 now.sleep_hours if now else None, plan.sleep_goal_hours, notes, plan.doctor_name)
 
 
-def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    try:
-        return ImageFont.truetype("/System/Library/Fonts/Avenir Next.ttc", size, index=0 if bold else 5)
-    except OSError:                 # not a Mac: Pillow's built-in font
-        return ImageFont.load_default(size)
+def _font(size: int, weight: int = 400, serif: bool = False) -> ImageFont.FreeTypeFont:
+    font = ImageFont.truetype(FONTS / ("hedvig.woff2" if serif else "hanken.woff2"), size)
+    if not serif:
+        font.set_variation_by_axes([weight])
+    return font
 
 
 def short_range(a: date, b: date) -> str:
@@ -71,72 +73,84 @@ def short_range(a: date, b: date) -> str:
     return f"{a:%b} {a.day} \u2013 {b.day}" if a.month == b.month else f"{a:%b} {a.day} \u2013 {b:%b} {b.day}"
 
 
+def dose(d: ImageDraw.ImageDraw, x: float, y: float, state: str) -> None:
+    """The same capsule as in the app: amber when taken, a question mark when not confirmed."""
+    box = (x - 38, y - 19, x + 38, y + 19)
+    if state == "done":
+        d.rounded_rectangle(box, 18, fill=AMBER_PALE)
+        d.rounded_rectangle((x - 38, y - 19, x, y + 19), 18, fill=AMBER, corners=(True, False, False, True))
+        d.rounded_rectangle(box, 18, outline=AMBER_DARK, width=3)
+        d.line((x, y - 18, x, y + 18), fill=AMBER_DARK, width=3)
+    elif state == "open":
+        d.rounded_rectangle(box, 18, outline=SLATE, width=3)
+        d.text((x, y), "?", font=_font(30, 600), fill=SLATE, anchor="mm")
+    else:
+        d.ellipse((x - 5, y - 5, x + 5, y + 5), fill=LINE)
+
+
+def logo(d: ImageDraw.ImageDraw, x: float, y: float) -> None:
+    """The capsule with a text-bubble tail, 66 x 48."""
+    d.polygon([(x + 6, y + 27), (x + 2, y + 47), (x + 22, y + 34)], fill=AMBER)
+    d.rounded_rectangle((x, y, x + 33, y + 38), 18, fill=AMBER, corners=(True, False, False, True))
+    d.rounded_rectangle((x + 33, y, x + 66, y + 38), 18, fill=AMBER_PALE, corners=(False, True, True, False))
+
+
 def draw(week: Week, path: Path) -> Path:
     has_walk = week.activity_name and week.activity_goal
-    height = 190 + (300 if week.medicine_planned else 0) + (420 if has_walk else 0) + 200 + 90
-    img = Image.new("RGB", (W, height), BG)
+    height = 220 + (260 if week.medicine_planned else 0) + (390 if has_walk else 0) + 170 + 110
+    img = Image.new("RGB", (W, height), PORCELAIN)
     d = ImageDraw.Draw(img)
-    d.text((PAD, 34), "Your week so far", font=_font(42), fill=MUTED)
-    d.text((PAD, 84), short_range(week.days[0], week.today), font=_font(68, True), fill=INK)
-    y = 190
-    step = (W - 4 * PAD) / 7
-    centers = [2 * PAD + step * (i + 0.5) for i in range(7)]
+    d.text((PAD, 52), "Your week so far", font=_font(64, serif=True), fill=PINE)
+    d.text((PAD, 138), short_range(week.days[0], week.today), font=_font(38), fill=SLATE)
+    y = 220
+    step = (W - 2 * PAD) / 7
+    centers = [PAD + step * (i + 0.5) for i in range(7)]
 
-    def panel(h: int) -> None:
-        d.rounded_rectangle((PAD, y, W - PAD, y + h - 20), 28, fill=PANEL)
+    def heading(left: str, right: str) -> None:
+        d.line((PAD, y, W - PAD, y), fill=LINE, width=2)
+        d.text((PAD, y + 28), left, font=_font(42, serif=True), fill=PINE)
+        d.text((W - PAD, y + 30), right, font=_font(38, 500), fill=PINE, anchor="ra")
 
-    def letters(at: int) -> None:
+    def letters(at: float) -> None:
         for x, day in zip(centers, week.days):
             today = day == week.today
-            d.text((x, at), "Today" if today else f"{day:%a}", font=_font(38, today), fill=INK if today else MUTED, anchor="mm")
+            if today:
+                d.rounded_rectangle((x - 46, at - 24, x + 46, at + 24), 24, fill=PINE)
+            d.text((x, at), f"{day:%a}", font=_font(34, 500 if today else 400), fill="white" if today else SLATE, anchor="mm")
 
     if week.medicine_planned:
-        panel(300)
-        d.text((2 * PAD, y + 26), "Medicine", font=_font(46, True), fill=INK)
-        d.text((W - 2 * PAD, y + 26), f"{week.medicine_done} of {week.medicine_planned} days", font=_font(46, True), fill=INK, anchor="ra")
-        cy = y + 140
+        heading("Medicine", f"{week.medicine_done} of {week.medicine_planned} days")
         for x, state in zip(centers, week.medicine):
-            if state == "done":
-                d.ellipse((x - 34, cy - 34, x + 34, cy + 34), fill=ACCENT)
-                d.line([(x - 15, cy + 1), (x - 4, cy + 13), (x + 17, cy - 12)], fill="white", width=7, joint="curve")
-            elif state == "open":
-                d.ellipse((x - 34, cy - 34, x + 34, cy + 34), outline=MUTED, width=4)
-                d.text((x, cy), "?", font=_font(36, True), fill=MUTED, anchor="mm")
-            else:
-                d.ellipse((x - 8, cy - 8, x + 8, cy + 8), fill=FAINT)
-        letters(y + 206)
-        if "open" in week.medicine:
-            d.text((2 * PAD, y + 234), "?  not confirmed", font=_font(32), fill=MUTED)
-        y += 300
+            dose(d, x, y + 134, state)
+        letters(y + 204)
+        y += 260
 
     if has_walk:
-        panel(420)
-        d.text((2 * PAD, y + 26), week.activity_name, font=_font(46, True), fill=INK)
-        d.text((W - 2 * PAD, y + 26), f"{week.activity_total} minutes", font=_font(46, True), fill=INK, anchor="ra")
-        base, top = y + 326, y + 150
+        heading(week.activity_name, f"{week.activity_total} minutes")
+        base, top = y + 290, y + 150
         scale = (base - top) / max([week.activity_goal] + [m or 0 for m in week.activity])
         goal_y = base - week.activity_goal * scale
-        for x in range(2 * PAD, W - 2 * PAD, 18):
-            d.line((x, goal_y, x + 9, goal_y), fill=MUTED, width=2)
-        d.text((W - 2 * PAD, goal_y - 14), f"goal {week.activity_goal}", font=_font(36), fill=MUTED, anchor="rs")
-        d.line((2 * PAD, base, W - 2 * PAD, base), fill=FAINT, width=3)
+        for x in range(PAD, W - PAD, 16):
+            d.line((x, goal_y, x + 7, goal_y), fill=SLATE, width=2)
+        d.text((W - PAD, goal_y - 12), f"goal {week.activity_goal}", font=_font(32), fill=SLATE, anchor="rs")
+        d.line((PAD, base, W - PAD, base), fill=LINE, width=2)
         for x, m in zip(centers, week.activity):
             if m:
                 bar = base - m * scale
-                d.rounded_rectangle((x - 30, bar, x + 30, base), 8, fill=ACCENT, corners=(True, True, False, False))
-                d.text((x, bar - 10), str(m), font=_font(40, True), fill=INK, anchor="ms")
-        letters(y + 362)
-        y += 420
+                d.rounded_rectangle((x - 22, bar, x + 22, base), 8, fill=AMBER, corners=(True, True, False, False))
+                d.text((x, bar - 10), str(m), font=_font(34, 600), fill=PINE, anchor="ms")
+        letters(y + 334)
+        y += 390
 
-    panel(200)
-    d.text((2 * PAD, y + 26), "Sleep last night", font=_font(46, True), fill=INK)
-    slept = f"{week.sleep:g} hours" if week.sleep is not None else "Not recorded"
-    d.text((2 * PAD, y + 82), slept, font=_font(56, True), fill=INK)
+    slept = "Not recorded" if week.sleep is None else f"{week.sleep:g} hours"
+    heading("Sleep last night", slept)
     if week.sleep_goal:
-        d.text((W - 2 * PAD, y + 94), f"goal {week.sleep_goal:g} hours", font=_font(42), fill=MUTED, anchor="ra")
-    y += 200
-    d.text((PAD, y + 6), f"Notes saved for {week.doctor}: {week.notes}", font=_font(36), fill=MUTED)
-    d.text((W - PAD, y + 6), "Daily Health Coach", font=_font(36, True), fill=INK, anchor="ra")
+        d.text((W - PAD, y + 88), f"goal {week.sleep_goal:g} hours", font=_font(34), fill=SLATE, anchor="ra")
+    y += 170
+    d.line((PAD, y, W - PAD, y), fill=LINE, width=2)
+    d.text((PAD, y + 34), f"Notes saved for {week.doctor}: {week.notes}", font=_font(34), fill=SLATE)
+    d.text((W - PAD, y + 28), "Sage", font=_font(42, serif=True), fill=PINE, anchor="ra")
+    logo(d, W - PAD - 188, y + 36)
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path)
     return path

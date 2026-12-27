@@ -1,5 +1,6 @@
-Maple Street Clinic (fictional)          Visit: February 27, 2026
-Patient: Maya Chen, 74                   Dr. Lee
+Maple Street Clinic (fictional)
+Patient: Maya Chen, 74
+Dr. Lee
 
 High blood pressure.
 Lisinopril 10 mg. Take one tablet by mouth every morning.
