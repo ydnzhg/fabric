@@ -1,0 +1,11 @@
+anthropic>=2.25
+fastapi>=0.169
+pillow>=12
+pydantic>=2.14
+pypdf>=7.4
+python-dotenv>=1.0
+python-multipart>=0.0.37
+uvicorn>=0.58
+# tests
+httpx>=0.29
+pytest>=9.2

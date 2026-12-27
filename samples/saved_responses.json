@@ -1,0 +1,44 @@
+{
+  "plan": {
+    "clinic_name": "Maple Street Clinic",
+    "doctor_name": "Dr. Lee",
+    "tasks": [
+      {"kind": "medicine", "title": "Morning medicine", "detail": "Lisinopril 10 mg, one tablet by mouth", "medicine_name": "Lisinopril",
+       "time": null, "days": ["MO", "TU", "WE", "TH", "FR", "SA", "SU"], "days_per_week": 7, "target_minutes": null,
+       "source_quote": "Lisinopril 10 mg. Take one tablet by mouth every morning."},
+      {"kind": "activity", "title": "Walk", "detail": "Walk 30 minutes", "medicine_name": null,
+       "time": null, "days": [], "days_per_week": 5, "target_minutes": 30,
+       "source_quote": "Walk 30 minutes, 5 days a week."}
+    ],
+    "sleep_goal_hours": 7,
+    "symptom_rules": [
+      {"symptom": "dizziness", "more_than_days": 2, "source_quote": "Call the clinic if dizziness lasts more than 2 days."}
+    ],
+    "notes": ["Cut back on salt.", "Follow up in 4 weeks."],
+    "questions": ["Which 5 days would you like to walk?"]
+  },
+  "empty_reading": {"task_updates": [], "sleep_hours": null, "symptoms": [], "urgency": "NONE",
+                    "asks_medicine_change": false, "asks_question": false, "unclear": false},
+  "readings": {
+    "having breakfast with my sister 930": {"task_updates": [{"task_id": "LATEST", "status": "delayed", "time": "09:30", "minutes_done": null}]},
+    "why do i need this if i feel fine": {"asks_question": true},
+    "ok took it": {"task_updates": [{"task_id": "LATEST", "status": "done", "time": null, "minutes_done": null}]},
+    "maybe 5 hours": {"sleep_hours": 5},
+    "only did 10 min knees were sore": {"task_updates": [{"task_id": "LATEST", "status": "partial", "time": null, "minutes_done": 10}],
+      "symptoms": [{"name": "sore knees", "quote": "knees were sore"}], "urgency": "NEXT_VISIT"},
+    "a little dizzy when i stood up should i skip my pill tomorrow": {
+      "symptoms": [{"name": "dizziness", "quote": "a little dizzy when I stood up"}], "urgency": "NEXT_VISIT", "asks_medicine_change": true},
+    "actually i walked 20 minutes": {"task_updates": [{"task_id": "task-2", "status": "partial", "time": null, "minutes_done": 20}]},
+    "yes i called them this afternoon": {},
+    "done": {"task_updates": [{"task_id": "LATEST", "status": "done", "time": null, "minutes_done": null}]},
+    "took it": {"task_updates": [{"task_id": "LATEST", "status": "done", "time": null, "minutes_done": null}]},
+    "later": {"task_updates": [{"task_id": "LATEST", "status": "delayed", "time": null, "minutes_done": null}]},
+    "skip": {"task_updates": [{"task_id": "LATEST", "status": "skipped", "time": null, "minutes_done": null}]},
+    "thanks": {}
+  },
+  "texts": {
+    "why do i need this if i feel fine": "Your note from Dr. Lee lists high blood pressure. In general, it often has no symptoms, so feeling fine doesn't tell you whether it's controlled. Can you take your morning medicine now?",
+    "only did 10 min knees were sore": "10 minutes with sore knees was a sensible place to stop, and it brings you to 40 minutes this week. I saved the knees for Dr. Lee. Did they hurt before you started, or only once you were moving?",
+    "actually i walked 20 minutes": "Thanks, I fixed the log to 20 minutes. That brings you to 50 this week."
+  }
+}

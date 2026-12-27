@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Health Coach">
+<meta name="theme-color" content="#E9EEF8">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>Daily Health Coach</title>
+<style>
+  :root { --bg:#E9EEF8; --panel:#fff; --ink:#16213D; --muted:#55607A; --line:#C9D2E4; --accent:#2457C5; --warn:#8A4B00; --warnbg:#FFF1DC; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:18px/1.45 "Avenir Next", system-ui, sans-serif; -webkit-text-size-adjust:100%; }
+  main { max-width:560px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 24px) 18px calc(env(safe-area-inset-bottom) + 110px); }
+  h1 { font-size:32px; line-height:1.15; margin:0 0 6px; letter-spacing:-.01em; }
+  h2 { font-size:21px; margin:0 0 4px; }
+  p { margin:0 0 14px; }
+  .muted { color:var(--muted); }
+  .panel { background:var(--panel); border-radius:18px; padding:18px; margin:14px 0; }
+  .row { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+  blockquote { margin:10px 0; padding:2px 0 2px 12px; border-left:3px solid var(--line); color:var(--muted); }
+  label { display:block; font-weight:600; margin:14px 0 6px; }
+  input[type=text], input[type=tel], input[type=time], textarea { width:100%; font:inherit; color:inherit; background:#fff; padding:13px; border:1.5px solid #8390AB; border-radius:12px; min-height:52px; }
+  textarea { min-height:170px; resize:vertical; }
+  .code { font-size:30px; letter-spacing:.3em; text-align:center; }
+  .check { display:flex; gap:12px; align-items:flex-start; font-weight:400; }
+  .check input { width:26px; height:26px; margin:0; flex:none; accent-color:var(--accent); }
+  button, .button { font:inherit; font-weight:600; min-height:54px; padding:12px 18px; border-radius:14px; border:1.5px solid var(--accent); background:#fff; color:var(--accent); cursor:pointer; text-decoration:none; display:flex; align-items:center; justify-content:center; width:100%; margin-top:12px; }
+  .primary { background:var(--accent); color:#fff; }
+  button:disabled { opacity:.55; cursor:default; }
+  :focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
+  .days { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
+  .days button { min-height:48px; padding:0; margin:0; font-size:16px; border-color:#8390AB; color:var(--ink); }
+  .days button[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .notice { background:var(--warnbg); color:var(--warn); border-radius:14px; padding:14px 16px; margin:14px 0; font-weight:600; }
+  .status { font-weight:600; }
+  .status.done { color:var(--accent); }
+  pre { white-space:pre-wrap; font:inherit; margin:0; overflow-wrap:anywhere; }
+  ul { margin:6px 0 0; padding-left:20px; }
+  nav { position:fixed; inset:auto 0 0; background:#fff; border-top:1px solid var(--line); display:flex; justify-content:center; padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; max-width:140px; border:0; border-radius:0; margin:0; min-height:64px; padding:0 4px; color:var(--muted); background:none; border-top:4px solid transparent; }
+  nav button[aria-current=page] { color:var(--accent); border-top-color:var(--accent); }
+  .link { border:0; background:none; min-height:48px; }
+
+  /* On a computer: menu across the top, cards side by side, the week as seven columns. */
+  @media (min-width:760px) {
+    nav { inset:0 0 auto; border-top:0; border-bottom:1px solid var(--line); justify-content:flex-start; align-items:center; gap:4px; padding:0 max(28px, calc((100% - 1080px) / 2)); }
+    nav[hidden] { display:none; }
+    nav::before { content:"Daily Health Coach"; font-weight:700; font-size:20px; margin-right:auto; }
+    nav button { flex:none; width:auto; padding:0 18px; border-top:0; border-bottom:4px solid transparent; }
+    nav button[aria-current=page] { border-bottom-color:var(--accent); }
+    main { max-width:1136px; padding:104px 28px 60px; display:grid; grid-template-columns:1fr 1fr; column-gap:18px; align-items:start; }
+    body:has(nav[hidden]) main { max-width:560px; padding-top:12vh; }
+    main > * { grid-column:1 / -1; }
+    main > section.panel { grid-column:auto; height:calc(100% - 28px); }
+    main > button, main > .button { width:auto; min-width:240px; justify-self:start; }
+    .week { display:grid; grid-template-columns:repeat(7,1fr); gap:10px; }
+    .week .panel { padding:14px 12px; margin:14px 0 0; font-size:16px; }
+    .week h2 { font-size:17px; margin-bottom:10px; }
+    .week .row { display:block; margin-bottom:12px; }
+    .week .row span { display:block; }
+    .week .row span + span { color:var(--muted); }
+  }
+</style>
+</head>
+<body>
+<main id="main" aria-live="polite"></main>
+<nav id="nav" hidden></nav>
+<script>
+const DAYS = [["SU","S","Sunday"],["MO","M","Monday"],["TU","T","Tuesday"],["WE","W","Wednesday"],["TH","T","Thursday"],["FR","F","Friday"],["SA","S","Saturday"]];
+const TABS = ["Today","Plan","Calendar","Log"];
+const main = document.getElementById("main"), nav = document.getElementById("nav");
+let S = null, tab = "Today", draft = null, step = "phone", phone = "", last = "", replacing = false, reviewing = null, simulated = false;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clock = t => { const [h,m] = t.split(":").map(Number); return `${h%12||12}:${String(m).padStart(2,"0")} ${h<12?"AM":"PM"}`; };
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method:"POST", body: body instanceof FormData ? body : JSON.stringify(body) };
+  if (body !== undefined && !(body instanceof FormData)) opts.headers = {"Content-Type":"application/json"};
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    const detail = (await r.json().catch(() => ({}))).detail;
+    throw Object.assign(new Error(typeof detail === "string" ? detail : "Something went wrong. Please try again."), {status:r.status});
+  }
+  return r.json();
+}
+
+async function act(button, fn) {
+  const label = button.textContent, box = document.getElementById("error");
+  button.disabled = true; button.textContent = button.dataset.busy || "One moment..."; if (box) box.hidden = true;
+  try { await fn(); }
+  catch (e) { const b = document.getElementById("error"); if (b) { b.textContent = e.message; b.hidden = false; b.scrollIntoView({block:"center"}); } }
+  finally { button.disabled = false; button.textContent = label; }
+}
+const errorBox = `<div id="error" class="notice" role="alert" hidden></div>`;
+
+function signUp() {
+  nav.hidden = true;
+  main.innerHTML = step === "phone" ? `
+    <h1>Daily Health Coach</h1>
+    <p class="muted">Your doctor's instructions, turned into friendly texts each day.</p>
+    <form class="panel" id="f">
+      <label for="phone" style="margin-top:0">Your phone number</label>
+      <input id="phone" type="tel" autocomplete="tel" placeholder="(617) 555-0142" value="${esc(phone)}" required>
+      <label class="check"><input id="consent" type="checkbox"> <span>I agree to get daily texts from this coach. I can text STOP at any time.</span></label>
+      ${errorBox}
+      <button class="primary" data-busy="Sending...">Text me a code</button>
+    </form>
+    <p class="muted">This coach is an AI, not a doctor. In an emergency, call 911.</p>` : `
+    <h1>Check your texts</h1>
+    <p class="muted">I sent a 6-digit code to ${esc(phone)}.</p>
+    ${simulated && self === top ? `<p class="notice">Texts are simulated here. <a href="/demo">Open the site with the messages beside it</a> to get your code.</p>` : ""}
+    <form class="panel" id="f">
+      <label for="code" style="margin-top:0">Your code</label>
+      <input id="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      ${errorBox}
+      <button class="primary" data-busy="Checking...">Sign in</button>
+      <button type="button" class="link" id="back">Use another number or get a new code</button>
+    </form>`;
+  document.getElementById("f").onsubmit = e => {
+    e.preventDefault();
+    act(e.target.querySelector(".primary"), async () => {
+      if (step === "phone") {
+        phone = document.getElementById("phone").value;
+        simulated = (await api("/signup", {phone, consent:document.getElementById("consent").checked})).simulated;
+        step = "code"; signUp(); document.getElementById("code").focus();
+      } else {
+        await api("/verify", {code:document.getElementById("code").value});
+        step = "phone"; last = ""; tab = "Today"; await load();
+      }
+    });
+  };
+  const back = document.getElementById("back");
+  if (back) back.onclick = () => { step = "phone"; signUp(); };
+}
+
+function addPlan() {
+  main.innerHTML = `
+    <h1>Add your doctor's instructions</h1>
+    <p class="muted">Upload the paper from your visit, or type what it says. You will check everything before I text you.</p>
+    <form class="panel" id="f">
+      <label for="file" style="margin-top:0">PDF or text file</label>
+      <input id="file" type="file" accept=".pdf,.txt,application/pdf,text/plain" style="width:100%;font:inherit">
+      <label for="text">Or type it here</label>
+      <textarea id="text" placeholder="For example: Walk 30 minutes, 5 days a week."></textarea>
+      ${errorBox}
+      <button class="primary" data-busy="Reading your instructions...">Make my plan</button>
+      ${S.plan.confirmed ? `<button type="button" class="link" id="cancel">Cancel</button>` : ""}
+    </form>`;
+  document.getElementById("f").onsubmit = e => {
+    e.preventDefault();
+    act(e.target.querySelector(".primary"), async () => {
+      const form = new FormData(), file = document.getElementById("file").files[0];
+      if (file) form.append("file", file); else form.append("text", document.getElementById("text").value);
+      reviewing = await api("/plan", form); S.draft = reviewing;
+      draft = structuredClone(reviewing.tasks); replacing = false; review();
+    });
+  };
+  const cancel = document.getElementById("cancel");
+  if (cancel) cancel.onclick = () => { replacing = false; render(); };
+}
+
+function review() {
+  const p = reviewing;
+  main.innerHTML = `
+    <h1>${p.confirmed ? "Edit your plan" : "Is this right?"}</h1>
+    <p class="muted">${p.confirmed ? "Changes apply to your next texts." : "Check each item against your doctor's words. I will not text you until you confirm."}</p>
+    ${p.questions.length && !p.confirmed ? `<div class="notice">${p.questions.map(esc).join("<br>")}</div>` : ""}
+    ${draft.map((t,i) => `
+      <section class="panel" data-i="${i}">
+        <h2>${esc(t.title)}</h2>
+        <div>${esc(t.detail)}</div>
+        <blockquote>${t.unclear ? "Not found in the document. Please check this one." : `"${esc(t.source_quote)}"`}</blockquote>
+        <label for="time${i}">Text me at</label>
+        <input id="time${i}" type="time" value="${esc(t.time)}">
+        <label id="days${i}">Days${t.days_per_week && t.days_per_week < 7 ? ` (pick ${t.days_per_week}, <span class="n">${t.days.length}</span> picked)` : ""}</label>
+        <div class="days" role="group" aria-labelledby="days${i}">
+          ${DAYS.map(([d,l,name]) => `<button type="button" data-d="${d}" aria-label="${name}" aria-pressed="${t.days.includes(d)}">${l}</button>`).join("")}
+        </div>
+        ${draft.length > 1 ? `<button type="button" class="link" data-remove>Leave this out</button>` : ""}
+      </section>`).join("")}
+    ${extras(p)}
+    ${errorBox}
+    <button class="primary" id="ok" data-busy="Saving...">${p.confirmed ? "Save changes" : "Yes, this is my plan"}</button>
+    <button class="link" id="cancel">${p.confirmed ? "Cancel" : "Start over"}</button>`;
+  main.querySelectorAll("section[data-i]").forEach(el => {
+    const t = draft[el.dataset.i];
+    el.querySelector("input[type=time]").onchange = e => t.time = e.target.value;
+    el.querySelectorAll(".days button").forEach(b => b.onclick = () => {
+      t.days = t.days.includes(b.dataset.d) ? t.days.filter(d => d !== b.dataset.d) : [...t.days, b.dataset.d];
+      b.setAttribute("aria-pressed", t.days.includes(b.dataset.d));
+      const n = el.querySelector(".n"); if (n) n.textContent = t.days.length;
+    });
+    const remove = el.querySelector("[data-remove]");
+    if (remove) remove.onclick = () => { draft.splice(el.dataset.i, 1); review(); };
+  });
+  document.getElementById("ok").onclick = e => act(e.target, async () => {
+    const first = !p.confirmed;
+    await api("/plan/confirm", {tasks:draft, new:first}); draft = reviewing = null; last = ""; if (first) tab = "Calendar"; await load(); scrollTo(0,0);
+  });
+  document.getElementById("cancel").onclick = () => { draft = reviewing = null; S.draft = null; replacing = !p.confirmed; render(); };
+  scrollTo(0,0);
+}
+
+const extras = p => `
+  ${p.sleep_goal_hours || p.notes.length || p.symptom_rules.length ? `<section class="panel"><h2>Also in your note</h2><ul>
+    ${p.sleep_goal_hours ? `<li>Sleep goal: ${esc(p.sleep_goal_hours)} hours</li>` : ""}
+    ${p.symptom_rules.map(r => `<li>${esc(r.source_quote)}</li>`).join("")}
+    ${p.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></section>` : ""}`;
+
+const VIEWS = {
+  Today() {
+    const paused = S.paused ? `<div class="notice">Your texts are paused. Text START to turn them back on.</div>` : "";
+    if (!S.plan.confirmed) return `<h1>Welcome</h1><p class="muted">Start by adding your doctor's instructions.</p><button class="primary" id="go">Add instructions</button>`;
+    return `<h1>${esc(S.today.split(",").slice(0,2).join(","))}</h1><p class="muted">${esc(S.time)}</p>${paused}
+      ${S.tasks.map(t => `<section class="panel"><div class="row"><h2>${esc(t.title)}</h2><span>${clock(t.planned)}</span></div>
+        <div>${esc(t.detail)}</div><div class="status ${t.status}">${t.status === "done" ? "\u2713 " : ""}${esc(t.outcome)}</div></section>`).join("")
+        || `<section class="panel">Nothing is planned for today. Your first text comes on your next planned day.</section>`}
+      ${S.sleep_hours !== null ? `<section class="panel"><div class="row"><h2>Sleep</h2><span>${esc(S.sleep_hours)} hours</span></div>${S.plan.sleep_goal_hours ? `<div class="muted">Goal: ${esc(S.plan.sleep_goal_hours)} hours</div>` : ""}</section>` : ""}
+      ${S.for_doctor.length ? `<section class="panel"><h2>To tell ${esc(S.plan.doctor_name)}</h2><ul>${S.for_doctor.map(x => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}
+      <p class="muted">Reply to my texts to update this page.</p>`;
+  },
+  Plan() {
+    return `<h1>Your plan</h1><p class="muted">From ${esc(S.plan.doctor_name)}, ${esc(S.plan.clinic_name)}</p>
+      ${S.plan.tasks.map(t => `<section class="panel"><div class="row"><h2>${esc(t.title)}</h2><span>${clock(t.time)}</span></div>
+        <div>${esc(t.detail)}</div><div class="muted">${dayNames(t.days)}</div><blockquote>"${esc(t.source_quote)}"</blockquote></section>`).join("")}
+      ${extras(S.plan)}<button class="primary" id="edit">Change times or days</button><button id="replace">Add new instructions</button>
+      <p class="muted" style="margin-top:18px">Signed in as ${esc(S.phone)}</p>`;
+  },
+  Calendar() {
+    if (!S.plan.confirmed) return `<h1>Your week</h1><p class="muted">Confirm your plan to see your week.</p>`;
+    return `<h1>Your week</h1><p class="muted">The same every week until you change your plan.</p>
+      <a class="button primary" target="_blank" href="/calendar.ics?key=${S.file_key}">Add to my calendar</a>
+      <p class="muted" style="margin-top:12px">If you change your plan later, add it again. The calendar does not update by itself.</p>
+      <div class="week">${DAYS.map(([d,,name]) => { const ts = S.plan.tasks.filter(t => t.days.includes(d)).sort((a,b) => a.time.localeCompare(b.time));
+        return `<section class="panel"><h2>${name}</h2>${ts.map(t => `<div class="row"><span>${esc(t.title)}</span><span>${clock(t.time)}</span></div>`).join("") || `<div class="muted">Rest day</div>`}</section>`; }).join("")}</div>`;
+  },
+  Log() {
+    return `<h1>Your log</h1><p class="muted">Everything you told me, in plain words. Bring it to your next visit.</p>
+      ${S.log ? `<a class="button primary" target="_blank" href="/log.txt?key=${S.file_key}">Download for my doctor</a>
+      ${S.log.split("\n\n").reverse().map(d => { const [h,...rest] = d.split("\n"); return `<section class="panel"><h2>${esc(h)}</h2><pre>${esc(rest.join("\n"))}</pre></section>`; }).join("")}`
+      : `<section class="panel">Your log starts with your first day.</section>`}`;
+  },
+};
+const dayNames = days => days.length === 7 ? "Every day" : DAYS.filter(([d]) => days.includes(d)).map(x => x[2]).join(", ");
+
+function render() {
+  if (!S) return signUp();
+  nav.hidden = false;
+  nav.innerHTML = TABS.map(t => `<button ${t === tab ? 'aria-current="page"' : ""}>${t}</button>`).join("");
+  [...nav.children].forEach((b,i) => b.onclick = () => { tab = TABS[i]; draft = reviewing = null; replacing = false; render(); scrollTo(0,0); });
+  if (tab === "Plan" && !S.plan.confirmed && !replacing && S.draft) reviewing = reviewing || S.draft;
+  if (tab === "Plan" && reviewing) { draft = draft || structuredClone(reviewing.tasks); return review(); }
+  if (tab === "Plan" && (replacing || !S.plan.confirmed)) return addPlan();
+  main.innerHTML = VIEWS[tab]();
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  on("go", () => { tab = "Plan"; render(); });
+  on("edit", () => { reviewing = S.plan; draft = null; render(); });
+  on("replace", () => { replacing = true; render(); });
+}
+
+async function load() {
+  try {
+    const next = await api("/state"), key = JSON.stringify(next);
+    const editing = tab === "Plan" && S && (reviewing || replacing || !S.plan.confirmed);
+    if (key === last) return;
+    last = key; if (editing) { S = {...next, draft:S.draft}; return; }
+    S = next; render();
+  } catch (e) {
+    if (e.status === 401 && (S || !main.innerHTML)) { S = null; draft = reviewing = null; last = ""; step = "phone"; signUp(); }
+  }
+}
+load(); setInterval(load, 2000);
+</script>
+</body>
+</html>

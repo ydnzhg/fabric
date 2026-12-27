@@ -1,0 +1,22 @@
+[
+  {
+    "date": "2026-03-01",
+    "tasks": [
+      {"task_id": "task-1", "kind": "medicine", "title": "Morning medicine", "detail": "Lisinopril 10 mg, one tablet by mouth",
+       "planned": "08:00", "status": "done", "texts_sent": 1, "resolved_at": "08:05", "quote": "took it"},
+      {"task_id": "task-2", "kind": "activity", "title": "Walk", "detail": "Walk 30 minutes", "planned": "14:00",
+       "target_minutes": 30, "status": "done", "texts_sent": 1, "resolved_at": "14:50", "minutes_done": 30, "quote": "did the whole 30"}
+    ],
+    "sleep_hours": 7, "asked_sleep": true, "check_in_sent": true, "recap_sent": true,
+    "symptoms": [{"name": "dizziness", "quote": "bit dizzy getting out of bed"}]
+  },
+  {
+    "date": "2026-03-02",
+    "tasks": [
+      {"task_id": "task-1", "kind": "medicine", "title": "Morning medicine", "detail": "Lisinopril 10 mg, one tablet by mouth",
+       "planned": "08:00", "status": "done", "texts_sent": 2, "resolved_at": "08:35", "quote": "yes, just now"}
+    ],
+    "sleep_hours": 6, "asked_sleep": true, "check_in_sent": true, "recap_sent": true,
+    "symptoms": [{"name": "dizziness", "quote": "dizzy again after lunch"}]
+  }
+]
