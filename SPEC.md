@@ -293,6 +293,8 @@ The app is one website that fits a computer and an iPhone. The menu runs across 
 
 **Look:** a weekly pill organizer, an object the patient already knows. Seven compartments fill as tasks are done. Apart from the logo, amber, the color of a prescription bottle, only means "done". The logo is a two-tone capsule with the tail of a text bubble. The serif (Hedvig Letters) is for titles and the doctor's own words. Everything else is Hanken Grotesk. Both fonts are open source and stored in the repo, so the site loads nothing from other servers.
 
+**Motion:** things move only when something happens. A reply shows at once, Sage "types", and the answer arrives. On other pages a new text drops in at the top. Skipping ahead runs the clock forward to the next text, doses fill when they are taken, and a marker runs over the doctor's sentence before its task appears. Emergency, clinic, and medicine-change texts skip the typing and show at once. All of it is off when the device asks for reduced motion.
+
 1. **Sign up:** phone number, consent, then the code.
 2. **Today:** the next thing to do as the headline, the week in the organizer, and the chosen day below it. If the coach said to call the clinic, that is the headline.
 3. **Plan:** the doctor's sentence beside what the coach will text about. Upload or type, check, and confirm. Times and days can be edited later.

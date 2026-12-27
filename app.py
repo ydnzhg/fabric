@@ -122,6 +122,7 @@ def create_app(coach: Coach, can_skip: bool = False) -> FastAPI:
             "phone": f"(\u2022\u2022\u2022) \u2022\u2022\u2022-{digits(s.phone)[-4:]}",
             "today": daylog.long_date(day.date),
             "time": daylog.clock(coach.hhmm),
+            "now": coach.now.isoformat(timespec="minutes"),
             "paused": s.paused,
             "texts_problem": coach.channel.status,
             "plan": s.plan.model_dump(),

@@ -137,6 +137,7 @@ class Message(BaseModel):
     at: str                         # ISO, to the minute
     image: str | None = None        # file name of a recap card
     delivered: bool = True
+    safety: bool = False            # the website shows these at once, with no typing animation
 
 
 class SignupCode(BaseModel):

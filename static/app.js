@@ -10,7 +10,12 @@ let reviewing = null, draft = null; // the plan on the review page, and the pati
 let adding = false;                 // showing the "add instructions" page over a confirmed plan
 let step = "phone", phone = "", last = "";
 let shownCode = null, typed = "";   // the code, when there is no phone to text it to, and a reply being typed
-let filled = {};                    // how full each capsule was, so a change can animate
+let filled = {}, said = {};         // how full each capsule was, and what each line said, so a change can animate
+let seen = 0;                       // how many messages have been shown
+let sending = null, delivered = false, waited = 0;      // the reply on its way to the server, and how long it took
+let typing = false, timer = null, rolling = null;       // Sage is typing, the next text, and the clock while it runs forward
+
+const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;       // the patient asked for no motion
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clock = t => { const [h,m] = t.split(":").map(Number); return `${h%12||12}:${String(m).padStart(2,"0")} ${h<12?"AM":"PM"}`; };
@@ -52,7 +57,8 @@ async function act(button, fn) {
 // A capsule for medicine, a circle for an activity, filled by how much is done.
 const dose = (t, key = "") => `<i class="dose ${t.kind} ${t.status || ""}" ${key && `data-key="${esc(key)}"`} style="--f:${t.filled || 0}" aria-hidden="true"></i>`;
 
-function animateDoses() {
+// Move only what changed since the last drawing: doses fill up, and new words fade in.
+function animate() {
   const next = {};
   document.querySelectorAll(".dose[data-key]").forEach(el => {
     const key = el.dataset.key, to = Number(el.style.getPropertyValue("--f"));
@@ -64,6 +70,11 @@ function animateDoses() {
     }
   });
   filled = {...filled, ...next};
+  document.querySelectorAll("[data-was]").forEach(el => {
+    const key = el.dataset.was, words = el.textContent;
+    if (key in said && said[key] !== words) el.classList.add("fresh");
+    said[key] = words;
+  });
 }
 
 const alsoInNote = p => p.sleep_goal_hours || p.notes.length || p.symptom_rules.length ? `
@@ -73,7 +84,7 @@ const alsoInNote = p => p.sleep_goal_hours || p.notes.length || p.symptom_rules.
     ${p.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></section>` : "";
 
 const quote = t => t.unclear ? `<blockquote class="unclear">I could not find this in your document. Please check it.</blockquote>`
-                             : `<blockquote>\u201C${esc(t.source_quote)}\u201D</blockquote>`;
+                             : `<blockquote><span>\u201C${esc(t.source_quote)}\u201D</span></blockquote>`;
 
 // ---------- sign-up ----------
 
@@ -94,7 +105,7 @@ function signUp() {
     <p class="fine">Sage is an AI, not a doctor. In an emergency, call 911.</p>` : `
     <h1>Check your messages</h1>
     <p class="lede">${shownCode ? "Your texts show up on this website, so here is the code." : `I sent a 6-digit code to ${esc(phone)}. It works for 10 minutes.`}</p>
-    ${shownCode ? `<div class="thread solo"><p class="bubble coach">Your Sage code is ${esc(shownCode)}. It works for 10 minutes.</p></div>` : ""}
+    ${shownCode ? `<div class="thread solo"><p class="bubble coach new">Your Sage code is ${esc(shownCode)}. It works for 10 minutes.</p></div>` : ""}
     <form id="f">
       <label for="code">Your code</label>
       <input id="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
@@ -142,13 +153,13 @@ function organizer() {
 function sleep(n) {
   const goal = S.plan.sleep_goal_hours, slots = Math.max(Math.ceil(goal || 0), Math.ceil(n || 0));
   if (n === null && !goal) return "";
-  return `<section><h2>Sleep</h2>
-    <div class="hours" aria-hidden="true">${Array.from({length:slots}, (_, i) => `<i style="--h:${Math.min(Math.max((n || 0) - i, 0), 1)}"></i>`).join("")}</div>
+  return `<section data-was="sleep${picked.date}"><h2>Sleep</h2>
+    <div class="hours" aria-hidden="true">${Array.from({length:slots}, (_, i) => `<i style="--i:${i};--h:${Math.min(Math.max((n || 0) - i, 0), 1)}"></i>`).join("")}</div>
     <p>${n === null ? `Not recorded. Your goal is ${hours(goal)}.` : `About ${hours(n)}${goal ? ` of your ${goal}-hour goal` : ""}`}</p></section>`;
 }
 
 const taskList = day => `<ol class="times">${day.tasks.map(t => `<li><time>${clock(t.planned)}</time>${dose(t, "list" + day.date + t.task_id)}
-  <div><h3>${esc(t.title)}</h3><p class="quiet">${esc(t.detail)}</p>${day.when === "ahead" ? "" : `<p class="outcome">${esc(t.outcome)}</p>`}</div></li>`).join("")}</ol>`;
+  <div><h3>${esc(t.title)}</h3><p class="quiet">${esc(t.detail)}</p>${day.when === "ahead" ? "" : `<p class="outcome" data-was="${esc(day.date + t.task_id)}">${esc(t.outcome)}</p>`}</div></li>`).join("")}</ol>`;
 
 function today() {
   if (!S.plan.confirmed) return `<h1>Start with your doctor's note</h1>
@@ -156,7 +167,7 @@ function today() {
     <div class="actions"><button class="btn main" id="go">Add my instructions</button></div>`;
   picked = S.week.find(d => picked && d.date === picked.date) || S.week.find(d => d.when === "today");
   const now = picked.when === "today";
-  return `<h1>${esc(headline())}</h1>
+  return `<h1 data-was="headline">${esc(headline())}</h1>
     <p class="lede">${esc(S.today.split(",").slice(0,2).join(","))}, ${esc(S.time)}. ${S.paused ? "Text START to turn them back on." : "Answer my texts and this page keeps up."}</p>
     ${S.texts_problem ? `<p class="note error" role="alert">${esc(S.texts_problem)}</p>` : ""}
     ${organizer()}
@@ -171,35 +182,101 @@ function today() {
 
 // ---------- messages ----------
 
+const DOTS = `<p class="bubble coach typing" aria-label="Sage is typing"><i></i><i></i><i></i></p>`;
+const dayAndTime = at => `${at.toLocaleDateString("en-US", {weekday:"long"})}, ${at.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"})}`;
+
+const bubble = (m, before, isNew = "") => `${before && before.at === m.at ? "" : `<p class="when">${new Date(m.at).toLocaleString("en-US", {weekday:"short", hour:"numeric", minute:"2-digit"})}</p>`}
+  ${m.image ? `<img class="card ${isNew}" src="/cards/${esc(m.image)}" alt="Recap card: your week so far">` : ""}<p class="bubble ${m.sender} ${isNew}">${esc(m.text)}</p>`;
+
 function messages() {
-  const day = S.week.find(d => d.when === "today"); let at = "";
+  const day = S.week.find(d => d.when === "today"), list = S.messages.slice(0, seen);
   return `<h1>Messages</h1>
     <p class="lede">${S.to_phone ? `Sage also texts ${esc(S.phone)}. Reply there or here.` : "This is where Sage texts you. Reply here."}</p>
     <div class="dayview">
-      <section>
-        <div class="thread" id="thread" role="log" tabindex="0" aria-label="Messages with Sage">${S.messages.map(x => {
-          const when = x.at === at ? "" : `<p class="when">${new Date(x.at).toLocaleString("en-US", {weekday:"short", hour:"numeric", minute:"2-digit"})}</p>`; at = x.at;
-          return `${when}${x.image ? `<img class="card" src="/cards/${esc(x.image)}" alt="Recap card: your week so far">` : ""}<p class="bubble ${x.sender}">${esc(x.text)}</p>`; }).join("")}</div>
+      <section id="talk">
+        <div class="thread" id="thread" role="log" tabindex="0" aria-label="Messages with Sage">${list.map((m, i) => bubble(m, list[i-1])).join("")}${
+          sending ? `<p class="bubble patient">${esc(sending)}</p>` : ""}${sending || typing ? DOTS : ""}</div>
         ${S.replies.length ? `<div class="chips" aria-label="Suggested replies">${S.replies.map(r => `<button class="chip" data-say="${esc(r)}">${esc(r)}</button>`).join("")}</div>` : ""}
-        <form class="say" id="say"><input id="text" type="text" aria-label="Your reply" placeholder="Reply" autocomplete="off" value="${esc(typed)}"><button class="btn main">Send</button></form>
+        <form class="say" id="say"><input id="text" type="text" aria-label="Your reply" placeholder="Reply" autocomplete="off" maxlength="1000" value="${esc(typed)}"><button class="btn main">Send</button></form>
         ${errorBox}${S.texts_problem ? `<p class="note error">${esc(S.texts_problem)}</p>` : ""}
         ${S.live_ai ? "" : `<p class="fine">Without an API key, Sage only understands the suggested replies. Its safety rules work on anything you type.</p>`}
       </section>
-      <div class="side"><section><h2>${esc(S.today.split(",")[0])}, ${esc(S.time)}</h2>
+      <div class="side"><section><h2 id="clock">${dayAndTime(rolling || new Date(S.now))}</h2>
           ${S.sample ? `<p class="lede">${S.sample.skipped ? "You skipped ahead. Restart Sage to come back to the real time." : "This is the real time. Texts arrive when they are due, or you can skip ahead."}</p>
           <div class="actions" style="margin-top:12px"><button class="btn" id="skip" data-busy="Skipping">Skip to the next text</button></div>` : ""}</section>
         <section><h2>Today</h2>${day.tasks.length ? taskList(day) : `<p class="lede">${S.plan.confirmed ? "Nothing is planned." : "Add your plan to begin."}</p>`}</section></div>
     </div>`;
 }
 
-function wireMessages() {
-  const thread = $("thread"), bottom = () => thread.scrollTop = thread.scrollHeight;
-  bottom(); thread.querySelectorAll("img").forEach(i => i.onload = bottom);
-  const send = (button, text) => act(button, async () => { await api("/text", {text}); typed = ""; last = ""; await load(); });
+const toBottom = smooth => $("thread").scrollTo({top:$("thread").scrollHeight, behavior: smooth && !calm() ? "smooth" : "instant"});
+
+function wireMessages(scrolledUpTo) {
+  if (scrolledUpTo === null) toBottom(); else $("thread").scrollTop = scrolledUpTo;      // never pull a reader back down
+  $("thread").querySelectorAll("img").forEach(i => i.onload = () => scrolledUpTo === null && toBottom());
   $("text").oninput = e => typed = e.target.value;
   $("say").onsubmit = e => { e.preventDefault(); if (typed.trim()) send(e.target.querySelector("button"), typed); };
   main.querySelectorAll(".chip").forEach(b => b.onclick = () => send(b, b.dataset.say));
   if ($("skip")) $("skip").onclick = e => act(e.target, async () => { await api("/sample/skip", {}); last = ""; await load(); });
+  showNext();
+}
+
+// Show the patient's own text right away, then dots until the server has really answered.
+const send = (button, text) => sending ? null : act(button, async () => {
+  const began = Date.now();
+  sending = text.trim(); typed = $("text").value = "";
+  $("thread").querySelector(".typing")?.remove();
+  $("thread").insertAdjacentHTML("beforeend", `<p class="bubble patient new">${esc(sending)}</p>${DOTS}`);
+  toBottom(true); showNext();
+  try { await api("/text", {text}); }
+  catch (e) { typed = text; sending = null; render(); throw e; }
+  delivered = true; waited = Date.now() - began;
+  last = ""; await load();
+});
+
+// Bring in new texts one at a time. Sage "types" first, except for safety texts, which never wait.
+function showNext() {
+  const left = S && tab === "Messages" ? S.messages.slice(seen) : [], hurry = calm() || left.some(m => m.safety);
+  const wait = !left.length || hurry || left[0].sender === "patient" ? 0 : Math.min(500 + 9 * left[0].text.length, 1500) - waited;
+  if (tab === "Messages" && $("talk")) $("talk").classList.toggle("waiting", !!(sending || rolling || left.length));
+  if (!left.length || sending || rolling && !hurry || timer && !hurry) return;
+  clearTimeout(timer);
+  const show = () => {
+    timer = null; typing = false;
+    if (tab !== "Messages" || !S) return;
+    $("thread").querySelector(".typing")?.remove();
+    if (seen < S.messages.length) {
+      $("thread").insertAdjacentHTML("beforeend", bubble(S.messages[seen], S.messages[seen-1], "new"));
+      seen++; waited = 0;
+      $("thread").querySelectorAll("img").forEach(i => i.onload = () => toBottom(true));
+      toBottom(true);
+    }
+    showNext();
+  };
+  if (wait <= 0) return show();
+  if (!typing) { typing = true; $("thread").insertAdjacentHTML("beforeend", DOTS); toBottom(true); }
+  timer = setTimeout(show, wait);
+}
+
+// After "Skip to the next text", the clock runs forward to the new time, and then the text arrives.
+function rollClock(from, to) {
+  const began = Date.now(), a = new Date(from), gap = new Date(to) - a;
+  rolling = a;
+  const tick = setInterval(() => {
+    const t = Math.min((Date.now() - began) / 1100, 1);
+    rolling = t < 1 ? new Date(+a + gap * (1 - (1 - t) ** 3)) : null;
+    if ($("clock")) $("clock").textContent = dayAndTime(rolling || new Date(S ? S.now : to));
+    if (!rolling) { clearInterval(tick); showNext(); }
+  }, 40);
+}
+
+// On any other page, a new text drops in at the top, as it would on a phone.
+function notify(m) {
+  const box = $("notice");
+  box.innerHTML = `<img src="/static/logo.svg" alt=""><span><b>Sage</b>${esc(m.text)}</span>`;
+  box.hidden = false;
+  box.onclick = () => openTab("Messages");
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => box.hidden = true, 7000);
 }
 
 // ---------- plan ----------
@@ -244,8 +321,8 @@ function review(keepScroll) {
   main.innerHTML = `<h1>${editing ? "Change your plan" : "Is this right?"}</h1>
     <p class="lede">${editing ? "Your next texts will follow these times." : "Check each item against your doctor's words. I won't text you until you say yes."}</p>
     ${p.questions.length && !editing ? `<p class="note">${p.questions.map(esc).join("<br>")}${S.sample ? `<br>Include ${DAYS.find(([d]) => d === S.sample.walk_day)[1]} to see a walk soon.` : ""}</p>` : ""}
-    <div class="pairs"><div class="heads"><span>What your doctor wrote</span><span>What I'll text you about</span></div>
-    ${draft.map((t,i) => `<section class="pair" data-i="${i}">${quote(t)}
+    <div class="pairs ${keepScroll || editing ? "" : "reading"}"><div class="heads"><span>What your doctor wrote</span><span>What I'll text you about</span></div>
+    ${draft.map((t,i) => `<section class="pair" data-i="${i}" style="--i:${i}">${quote(t)}
       <div><div class="what">${dose({...t, status:"set"})}<div><h3>${esc(t.title)}</h3><p>${esc(t.detail)}</p></div></div>
         <div class="fields"><div><label for="time${i}">Text me at</label><input id="time${i}" type="time" value="${esc(t.time)}"></div>
           <div><span class="label" id="days${i}">On these days${t.days_per_week && t.days_per_week < 7 ? ` (pick ${t.days_per_week}, <span class="n">${t.days.length}</span> chosen)` : ""}</span>
@@ -300,7 +377,14 @@ function log() {
 
 // ---------- drawing the current page ----------
 
-function openTab(name) { tab = name; draft = reviewing = picked = null; adding = false; render(); scrollTo(0,0); }
+function openTab(name) {
+  const draw = () => {
+    tab = name; draft = reviewing = picked = null; adding = false; $("notice").hidden = true;
+    if (tab === "Messages" && !sending) seen = S.messages.length;       // these arrived earlier, so do not replay them
+    render(); scrollTo(0,0);
+  };
+  if (document.startViewTransition && !calm() && S) document.startViewTransition(draw); else draw();
+}
 
 function render() {
   if (!S) return signUp();
@@ -310,16 +394,21 @@ function render() {
     [...$("nav").children].forEach((b,i) => b.onclick = () => openTab(TABS[i]));
   }
   [...$("nav").children].forEach((b,i) => TABS[i] === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  const unread = tab === "Messages" ? 0 : S.messages.slice(seen).filter(m => m.sender === "coach").length;
+  const badge = $("nav").children[1];
+  badge.classList.toggle("unread", unread > 0);
+  badge.setAttribute("aria-label", unread ? `Messages, ${unread} new` : "Messages");
   if (tab === "Plan") {
     if (!S.plan.confirmed && !adding && S.draft) reviewing = reviewing || S.draft;
     if (reviewing) { draft = draft || structuredClone(reviewing.tasks); return review(); }
     if (adding || !S.plan.confirmed) return addPlan();
   }
-  const focused = document.activeElement?.id;
+  const focused = document.activeElement?.id, thread = $("thread");
+  const scrolledUpTo = thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight > 80 ? thread.scrollTop : null;
   main.innerHTML = {Today:today, Messages:messages, Plan:plan, Calendar:calendar, Log:log}[tab]();
   if (focused && $(focused)) $(focused).focus({preventScroll:true});
-  animateDoses();
-  if (tab === "Messages") wireMessages();
+  animate();
+  if (tab === "Messages") wireMessages(scrolledUpTo);
   const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
   on("go", () => openTab("Plan"));
   on("edit", () => { reviewing = S.plan; draft = null; render(); });
@@ -333,10 +422,18 @@ async function load() {
     if (key === last) return;
     const busy = S && tab === "Plan" && (reviewing || adding || !S.plan.confirmed);     // never redraw over an edit
     last = key;
+    const before = S, news = before ? next.messages.slice(before.messages.length).filter(m => m.sender === "coach") : [];
+    if (!before) seen = next.messages.length;
+    if (delivered) {                // the reply we sent is now part of the thread
+      const i = next.messages.findLastIndex(m => m.sender === "patient" && m.text === sending);
+      if (i >= 0) { seen = Math.max(seen, i + 1); sending = null; delivered = false; }
+    }
+    if (news.length && tab !== "Messages") notify(news.at(-1));
+    if (before && tab === "Messages" && !rolling && !calm() && new Date(next.now) - new Date(before.now) > 120000) rollClock(before.now, next.now);
     if (busy) { S = {...next, draft:S.draft}; return; }
     S = next; render();
   } catch (e) {
-    if (e.status === 401 && (S || !main.innerHTML)) { S = null; draft = reviewing = null; last = ""; step = "phone"; signUp(); }
+    if (e.status === 401 && (S || !main.innerHTML)) { S = null; draft = reviewing = null; $("notice").hidden = true; last = ""; step = "phone"; signUp(); }
   }
 }
 load(); setInterval(load, 2000);

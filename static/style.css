@@ -140,7 +140,7 @@ blockquote.unclear { font:400 16px/1.5 Hanken, sans-serif; color:var(--alert); }
 .sheet p + p { margin-top:4px; }
 .sheet .coach { color:var(--slate); }
 
-/* ---------- messages, on the sample day only ---------- */
+/* ---------- messages ---------- */
 .thread { display:flex; flex-direction:column; gap:5px; height:min(440px, 56vh); overflow-y:auto; background:var(--white); border:1px solid var(--line); border-radius:14px; padding:14px; }
 .thread.solo { height:auto; margin-top:16px; max-width:330px; }
 .bubble { max-width:82%; padding:8px 13px; border-radius:17px; line-height:1.4; overflow-wrap:anywhere; align-self:flex-start; background:var(--porcelain); }
@@ -153,6 +153,47 @@ blockquote.unclear { font:400 16px/1.5 Hanken, sans-serif; color:var(--alert); }
 .say { display:flex; gap:8px; margin-top:12px; }
 .say input { flex:1; min-width:0; }
 .fine { font-size:14px; color:var(--slate); margin-top:12px; }
+
+/* ---------- motion: only when something really happens ---------- */
+.btn, .chip, .organizer button, .days button { transition:background-color .15s, border-color .15s, color .15s, transform .12s; }
+.btn:active, .chip:active, .organizer button:active, .days button:active { transform:scale(.97); }
+
+.bubble.new, .card.new { transform-origin:0 100%; animation:arrive .32s cubic-bezier(.2,.9,.3,1.15) both; }
+.bubble.patient.new { transform-origin:100% 100%; }
+@keyframes arrive { from { opacity:0; transform:translateY(10px) scale(.92); } }
+.typing { display:flex; gap:5px; padding:14px; animation:arrive .25s ease-out both; }
+.typing i { width:7px; height:7px; border-radius:50%; background:var(--slate); animation:dot 1.1s infinite both; }
+.typing i:nth-child(2) { animation-delay:.16s; }
+.typing i:nth-child(3) { animation-delay:.32s; }
+@keyframes dot { 0%, 60%, 100% { opacity:.3; transform:none; } 30% { opacity:1; transform:translateY(-4px); } }
+.chips { transition:opacity .25s; }
+.waiting .chips { opacity:.25; pointer-events:none; }
+#clock { font-variant-numeric:tabular-nums; }
+
+.fresh { animation:settle .7s ease-out both; }
+@keyframes settle { from { opacity:0; } }
+.fresh .hours i { animation:sleep .35s ease-out both; animation-delay:calc(var(--i) * .09s); }
+@keyframes sleep { from { background-size:0 100%; } }
+.hours i { background-repeat:no-repeat; }
+
+/* the plan is read out of the note: a marker runs over the doctor's sentence, then the task appears beside it */
+.pair[data-i] blockquote span { background:linear-gradient(var(--glass), var(--glass)) 0 0 / 100% 100% no-repeat; box-decoration-break:clone; -webkit-box-decoration-break:clone; padding:1px 3px; margin-inline:-3px; border-radius:4px; }
+.reading .pair blockquote span { animation:mark .6s ease-in-out both; animation-delay:calc(var(--i) * .5s + .2s); }
+.reading .pair > div { animation:settle .4s ease-out both; animation-delay:calc(var(--i) * .5s + .7s); }
+@keyframes mark { from { background-size:0 100%; } }
+
+#notice { font:inherit; font-size:15px; line-height:1.4; text-align:left; color:var(--pine); position:fixed; z-index:3; top:calc(env(safe-area-inset-top) + 12px); left:50%; translate:-50% 0; width:min(420px, calc(100% - 24px)); display:flex; gap:12px; align-items:flex-start; background:var(--white); border:1px solid var(--field); border-radius:18px; padding:12px 16px; cursor:pointer; box-shadow:0 8px 28px rgb(18 52 59 / .16); animation:drop .4s cubic-bezier(.2,.9,.3,1.1) both; }
+#notice img { width:28px; margin-top:3px; }
+#notice b { display:block; }
+#notice span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
+@keyframes drop { from { opacity:0; transform:translateY(-120%); } }
+nav button span { position:relative; }
+nav .unread span::after { content:""; position:absolute; top:4px; right:2px; width:8px; height:8px; border-radius:50%; background:var(--alert); animation:arrive .3s ease-out both; }
+
+/* changing pages: the marker in the menu glides over, and the page cross-fades */
+#bar { view-transition-name:bar; }
+nav button[aria-current=page] span { view-transition-name:here; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration:.22s; }
 
 /* ---------- sign-up ---------- */
 .welcome { display:grid; gap:28px; }
@@ -172,6 +213,7 @@ blockquote.unclear { font:400 16px/1.5 Hanken, sans-serif; color:var(--alert); }
   main { padding:100px 32px 72px; }
   #bar { inset:0 0 auto; border-top:0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; padding:0 max(32px, calc((100% - 896px) / 2)); }
   #bar .brand { display:flex; }
+  #notice { top:76px; left:auto; right:max(20px, calc((100% - 928px) / 2)); translate:none; width:380px; }
   nav { margin-right:-13px; }
   .welcome form { max-width:330px; }
   nav button { flex:none; min-height:60px; }
@@ -195,4 +237,4 @@ blockquote.unclear { font:400 16px/1.5 Hanken, sans-serif; color:var(--alert); }
   .box div { border-radius:13px; }
   .box .dose { transform:none; }
 }
-@media (prefers-reduced-motion:reduce) { *, .box .dose { animation-duration:0s !important; animation-delay:0s !important; transition:none !important; } }
+@media (prefers-reduced-motion:reduce) { *, *::after, .box .dose, .reading .pair *, .reading .pair > div { animation-duration:0s !important; animation-delay:0s !important; transition:none !important; } .typing i { animation:none !important; } }

@@ -91,7 +91,7 @@ class Coach:
         if self.s.paused == "stop" and not safety:
             return
         delivered = self.channel.send(text, str(image) if image else None)
-        self.s.messages.append(Message(sender="coach", text=text, at=self._stamp(), delivered=delivered,
+        self.s.messages.append(Message(sender="coach", text=text, at=self._stamp(), delivered=delivered, safety=safety,
                                        image=image.name if image else None))
         self.save()
 
