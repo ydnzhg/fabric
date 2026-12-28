@@ -56,51 +56,50 @@ python3 app.py
 
 ## Problem
 
-Older patients leave a visit with instructions to follow every day. A reminder app asks once, cannot understand "later, I'm at breakfast", and cannot say why a pill matters to someone who feels fine. Symptoms that come back day after day may go unmentioned until the next appointment.
+From what I know, a lot of a doctor's advice is about stopping some habits, like drinking soda or going to bed late, and starting healthier ones, like taking a walk after eating, avoiding salty foods, or taking a medicine after every meal. I think much of how well this works comes down to being consistent. However, adults with busy lives get distracted by other tasks, and elderly people may forget. A health coach that is very easy to reach can help them keep up with it.
 
 ## Solution
 
-The patient uploads the note and checks each task beside the doctor's own sentence. The coach then works by text. It reminds, reschedules, answers questions, and logs what the patient says in their own words. Each evening it sends a card of the week so far. When a symptom meets the doctor's own rule, such as "call if dizziness lasts more than 2 days", it says to call that day.
+Sage is a coach that checks in with patients about their medicine, healthy habits, and symptoms to keep them on track. The patient sends in the doctor's note and confirms the plan. Sage then texts them at each time, follows up if there is no answer, and keeps a daily log they can bring to the next visit. If a symptom meets the doctor's own rule, such as "call if dizziness lasts more than 2 days", Sage tells them to call the clinic that day.
+
+I designed it around text messages because people check their phones many times a day, so a text is easily seen. In this version the texting is simulated in the website's Messages tab.
 
 ## Technical approach
 
-Python and FastAPI, one JSON file for storage, and plain HTML, CSS, and JavaScript. The page checks the server every 2 seconds, so new texts show up on their own.
+I first brainstormed which app I wanted to build, then refined the spec and its capabilities before building it with Claude. It uses Python and FastAPI, one JSON file for storage, and plain HTML, CSS, and JavaScript.
 
-Claude (`claude-opus-5-6`) does four jobs: copy out a photo of the note, extract the plan, read each reply into fields, and write replies to questions, symptoms, and partly done tasks. Code does everything where a mistake could hurt someone:
+The AI (Claude, `claude-opus-5-6`) has two roles: it interprets the doctor's note, and it is the chatbot that talks with the patient. Code handles the parts where a mistake could hurt someone:
 
-- Keyword rules run before the AI and still work when it is down. The AI can raise the urgency of a message but cannot lower it.
+- Keyword rules check every message before the AI does, so "I have chest pain" gets a 911 reply even when the AI is down. The AI can make a message more urgent, but never less.
 - Emergency, clinic, and medicine-change replies are fixed text.
-- Every extracted task must quote the document, and nothing is sent until the patient confirms.
-- AI-written texts are checked before sending. One that names a medicine or suggests changing it is replaced.
-
-`rules.py` holds the safety and reminder rules with no AI calls.
+- Every task is checked against the words in the note, and no reminders start until the patient confirms the plan.
+- AI-written texts are checked before they are sent. One that names a medicine or suggests changing it is replaced.
 
 ## How you built with AI
 
-<!-- TODO, in your own words: the tools you used, where they helped most, and one place you corrected or overrode the AI. -->
+I used Cursor with Claude Code. They helped the most with building the UI, and with thinking of cases and parts of the user experience I would have forgotten.
+
+I also had to correct it. I told Claude that I had to demo the app and that reviewers had to be able to use it, and it built the demo as a separate site with fake phone frames. This is not part of the workflow at all, so I had Claude delete it and make the real website the thing reviewers use.
 
 ## Impact
 
-- **Main measure:** the share of planned tasks with a confirmed outcome by the end of the day, compared with a single daily reminder.
-- **Earlier symptom reports:** days between a symptom's first mention and a call to the clinic.
-- **Safety:** missed emergencies (target zero), false alarms per patient per month, and misread replies found by checking logs by hand.
-- **Trust:** how many patients text `STOP`, and whether doctors use the log at the visit.
+I would know this is working from each patient's daily logs: are their habits on a positive trend since they started using the app? The main number is the share of planned tasks they finish each week. For example, a patient who goes from 4 of 7 days of medicine in the first week to 6 of 7 in the fourth is improving. I would also track missed emergencies, where the target is zero.
 
 ## Limitations and risks
 
-- **Missed or false alarms.** The keyword list is short and no clinician has reviewed it. "No chest pain today" sets off a false alarm. It needs clinical review and testing on real messages.
-- **Self-reported.** "Took it" may not be true. The log records what the patient said, not proof.
-- **No human is watching.** The coach tells the patient to call but does not alert anyone. A real version needs a clinic contact and a plan for unanswered alerts.
-- **Reminder windows are starting values.** A pharmacist would need to set them for each medicine.
-- **Privacy.** The app uses plain HTTP on the local network and an unencrypted file, and it sends the note and texts to the Claude API. Real use needs encryption, accounts, and signed health-data agreements.
-- **No real texts yet.** A patient has to have the website open to see a reminder. Free texting plans need every phone approved or registered first, so reviewers could not just sign up.
-- **One patient per copy.** Reminders only go out while Sage is running.
-- **English only,** and a task the AI misses cannot be added by hand yet.
+- **It is not their personal doctor.** Sage only knows the note and the log, so it can miss a lot of details and context about the person.
+- **AI answers vary.** The urgent replies are fixed, but the rest of the conversation is not, and no clinician has reviewed the rules. Medicine questions go to the clinic or pharmacist, and emergencies go to 911.
+- **No human is watching.** Sage tells the patient to call, but it does not alert anyone.
+- **Some advice gets no check-in.** Advice with no schedule, like "cut back on salt", is kept in the plan, but Sage does not text about it.
+- **Logs are self-reported.** "Took it" may not be true.
+- **Privacy.** Notes and texts go to the Claude API and are stored unencrypted. Real use needs encryption and signed health-data agreements.
 
 ## Next steps
 
-With two more weeks: review the safety rules with a clinician, build a test set of realistic replies to measure misreadings, connect a texting service so reminders reach a real phone, send clinic alerts, and try it with a few older adults.
+With two more weeks, I would build out the iMessage service, since I could not find a free one in the time I had that reviewers could use without extra setup. I would also add more guardrails and review them with a clinician, add check-ins for habits like avoiding soda or salt, and customize the coach with the patient's personal details, stored securely.
+
+I would also add connectors to the clinic's systems, so that logs and summaries can be sent to the doctor quickly with the patient's permission, and the clinic gets an alert when a patient reports something serious. Finally, I would build a test set of realistic replies to measure how often Sage misreads a message, and try it with a few older adults to see where they get stuck.
 
 ## Time spent
 
-<!-- TODO: your honest total, including planning, the recording, and this README. -->
+About 2 hours 15 minutes.
