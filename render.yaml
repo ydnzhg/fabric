@@ -1,0 +1,12 @@
+# Lets Render host Sage from this repo. Render asks for the key and keeps it secret. Never write it here.
+services:
+  - type: web
+    name: sage
+    runtime: python
+    plan: free                  # sleeps after 15 minutes with nobody on the site. An open page keeps it awake
+    buildCommand: pip install -r requirements.txt
+    startCommand: python app.py --hosted
+    healthCheckPath: /
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false

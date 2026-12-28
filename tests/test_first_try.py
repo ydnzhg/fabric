@@ -2,19 +2,18 @@
 from datetime import datetime
 
 import pytest
-from conftest import new_coach
+from conftest import ROOT, new_coach
 from fastapi.testclient import TestClient
 
 import mock
 from app import create_app
-from channel import WebChannel
 from coach import Coach
 
 
 def site(tmp_path, start: str):
     clock = mock.SkipClock()
     clock.ahead = datetime.fromisoformat(start) - datetime.now()
-    c = Coach(mock.SavedAI(), WebChannel(), tmp_path / "state.json", clock)
+    c = Coach(mock.SavedAI(), tmp_path / "state.json", clock)
     c.s.days = mock.earlier_days(c.now.date())
     return c, TestClient(create_app(c, can_skip=True), client=("192.168.1.20", 5000))
 
@@ -56,19 +55,23 @@ def test_a_reviewer_can_play_a_whole_day_from_any_time(tmp_path, start):
     assert web.post("/sample/skip").status_code == 400          # paused until START
 
 
-def test_the_code_is_shown_only_when_it_cannot_be_texted(tmp_path):
-    here, other = ("127.0.0.1", 5000), ("192.168.1.20", 5000)
+@pytest.mark.parametrize("start", ["2026-12-27T07:55", "2026-12-27T19:07", "2026-12-26T22:45"])
+def test_the_third_day_of_dizziness_holds_whenever_you_start(tmp_path, start):
+    c, web = site(tmp_path, start)
+    web.post("/verify", json={"code": web.post("/signup", json={"phone": "6175550142", "consent": True}).json()["code"]})
+    for text in (mock.SAMPLE, "every day", "yes", "why does salt matter?"):
+        web.post("/text", json={"text": text})
+    web.post("/sample/skip")
+    assert "2 days in a row" in c.s.messages[-1].text
+    web.post("/text", json={"text": "a little dizzy when I stood up. should I skip my pill tomorrow?"})
+    assert "This is day 3" in c.s.messages[-1].text
+    assert "why does salt matter?" in str(c.s.days)              # what the visitor really said is kept
 
-    def shown(to_phone, can_skip, client):
-        c = new_coach(mock.SavedAI(), tmp_path / f"{to_phone}{can_skip}{client[0]}")
-        c.signup("6175550142", True)
-        c.verify(c.s.code.value)                                # a known number, so any device may ask for a code
-        c.last_code_at, c.channel.to_phone, c.clock.ahead = 0, to_phone, 0
-        web = TestClient(create_app(c, can_skip), client=client)
-        return web.post("/signup", json={"phone": "6175550142", "consent": True}).json()["code"] is not None
-    assert shown(False, True, other) and shown(False, False, here)
-    assert not shown(False, False, other)                       # saved data does not open from another device
-    assert not shown(True, True, here) and not shown(True, False, here)
+
+def test_nothing_reaches_for_the_network_or_the_computer():
+    """Texts are part of the website: no messaging service, and no Messages app."""
+    code = " ".join(p.read_text().lower() for p in ROOT.glob("*.py"))
+    assert not any(word in code for word in ("sendblue", "twilio", "osascript", "chat.db", "sms:"))
 
 
 def test_real_use_has_no_sample_tools(tmp_path):

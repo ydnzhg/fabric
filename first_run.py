@@ -7,7 +7,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 PYTHON = HERE / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-NEEDED = ("anthropic", "dotenv", "fastapi", "httpx", "multipart", "PIL", "pypdf", "uvicorn")
+NEEDED = ("anthropic", "dotenv", "fastapi", "multipart", "PIL", "pillow_heif", "pypdf", "uvicorn")
 
 
 def ready(python: Path) -> bool:

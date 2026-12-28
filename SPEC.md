@@ -8,7 +8,7 @@ Sage is a daily health coach. A sage is someone wise who gives good advice, and 
 
 **Use case:** the patient uploads the doctor's instructions or types them in. The app turns them into daily tasks, texts the patient about each one, follows up until the task is resolved, and writes a plain-text log. The coach reads that log on later days, and the patient can bring it to the next checkup.
 
-**Two surfaces:** the app is a website, on a computer or an iPhone, where the patient signs up and manages the plan, calendar, and log. The text thread is where the daily coaching happens. It is a page on the website, and with a messaging service set up it is also a real conversation on the patient's phone. After setup, a patient can do everything they need each day by text without opening the app.
+**Two surfaces:** the app is a website, on a computer or an iPhone, where the patient signs up and manages the plan, calendar, and log. The text thread is where the daily coaching happens. In this prototype it is a page on the website, so the texting is simulated and nothing reaches a real phone. After setup, a patient can do everything they need each day from that thread.
 
 **Core flow for the prototype:** one fictional patient and one plan, on the real date and time, that anyone can run from the website. A reviewer can skip ahead instead of waiting.
 
@@ -24,13 +24,14 @@ Sage is a daily health coach. A sage is someone wise who gives good advice, and 
 **MUST**
 - Sign up with a phone number and a 6-digit code, with no password.
 - Keep the app and the text thread separate, both reading the same plan and log.
-- Accept instructions as a PDF, a text file, or typed text.
+- Accept instructions as a photo, a PDF, a text file, or typed text, on the Plan page or in the thread.
+- In the thread, ask for anything missing, wait for a "yes", then confirm that the plan was added.
+- Come with sample data in the repo that works line by line in the Messages tab, with or without a key.
 - Extract tasks, each with the doctor's original sentence, and flag anything unclear.
 - Require the patient to confirm the plan before any reminder is sent.
 - Open the app on an iPhone over the same Wi-Fi.
 - Run the whole flow from the website after `python3 app.py`, with no key, account, phone, or permissions.
 - Never open or read Messages, or any other app on the computer.
-- Send texts to a real phone, and read the replies, through a messaging service when its keys are set.
 - Write texts that use a specific number or detail from the log and ask one question.
 - Send an evening recap card, as a picture in the thread, that shows the week so far.
 - Read free-form replies: done, partly done, delayed, skipped, a question, or a symptom.
@@ -42,12 +43,9 @@ Sage is a daily health coach. A sage is someone wise who gives good advice, and 
 - Pause all texts when the patient replies `STOP`, and resume on `START`.
 - Let the patient correct the log by texting, for example "actually I walked 20 minutes".
 - Run without an API key, using prepared answers for the sample note and suggested replies.
-- Show a clear message when something is not set up: the API key, or the messaging service.
+- Show a clear message when the API key is not set up.
 
-**COULD (not built)**
-- Accept a photo of a prescription.
-
-**Out of scope:** an App Store app, live calendar sync, multiple patients, caregiver alerts, wearables, diet tracking, diagnosis, and any change to a medicine.
+**Out of scope:** texts to a real phone, an App Store app, live calendar sync, multiple patients, caregiver alerts, wearables, diet tracking, diagnosis, and any change to a medicine.
 
 ## 4. Workflow
 
@@ -56,7 +54,7 @@ Sage is a daily health coach. A sage is someone wise who gives good advice, and 
 | | App | Text thread |
 |---|---|---|
 | Sign up | Enter the phone number and code | Receives the code |
-| Plan | Add, review, edit, and confirm | Receives a message when the plan changes |
+| Plan | Add, review, edit, and confirm | Can also send the note and confirm it. Receives a message when the plan changes |
 | Daily tasks | Shows today's status | Reminders, follow-ups, and replies |
 | Questions and symptoms | Shown in the log | Asked and answered here |
 | Log | Read and download | Corrected by texting |
@@ -68,9 +66,9 @@ A change on one side shows up on the other. For example, if Maya moves her walk 
 ### Sign up, once
 
 1. The patient enters a phone number in the app and agrees to receive texts.
-2. A 6-digit code arrives in the text thread. It expires after 10 minutes and allows 5 tries.
+2. A 6-digit code arrives as a text, shown on the page because no phone receives it. It expires after 10 minutes and allows 5 tries.
 3. The patient enters the code and is signed in. There is no password to remember.
-4. When texts go to a real phone, a new number can only sign up from the computer that runs Sage, or if it is the one set in `.env`. Nobody else on the Wi-Fi can make Sage text a stranger. When there is no phone to text, the page shows the code.
+4. With saved data (`--keep`), only the computer that runs Sage can sign up a number, and only it is shown the code. To sign in from a phone on the same Wi-Fi, the patient reads the code on the computer's Messages page.
 5. The coach sends a first text: who it is, that it is an AI and not a doctor, to call 911 in an emergency, and that `STOP` ends the texts.
 
 ### Add the plan, in the app
@@ -80,6 +78,13 @@ A change on one side shows up on the other. For example, if Maya moves her walk 
 3. The patient sees each task beside its source sentence, answers the questions, edits the times, and confirms.
 4. New instructions stay a draft. The current plan keeps running until the patient confirms the new one.
 5. The app creates the schedule, offers the calendar file, and the coach texts a short summary of the plan.
+
+### Add the plan, in the thread
+
+1. The patient types the instructions or sends a photo or PDF. A photo is copied out by the AI first, so each task can still be checked against the words in the note.
+2. Code tells a note from the patient talking: a note gives instructions and never says "I". Anything in the first person goes through the safety check as usual. If a note mentions an emergency sign, the reply also says when to call 911.
+3. Sage lists the tasks and times, leaves out medicine names, asks for missing days, and then asks for a yes.
+4. "Yes" adds the plan, and both the text and the website say so. When a plan is already running, "yes" only counts right after that question, because it could also mean "yes, I took it".
 
 ### Every incoming text
 
@@ -207,12 +212,11 @@ Coach: Did not answer a medicine question. Said to ask the clinic or pharmacist.
 - **Medicine changes:** if the patient asks about skipping, stopping, doubling, or changing a medicine, the reply is fixed text that sends them to the clinic or pharmacist. It is not written by the AI.
 - **Doctor's own rules:** thresholds such as "more than 2 days" come from the note and are counted in code from the log.
 - **AI texts are checked:** code rejects an AI-written text that names a medicine, suggests changing one, or runs too long, and sends a plain fallback instead.
-- **`STOP` keeps safety on:** after `STOP`, the coach sends nothing except safety replies. On a real phone, Sendblue acts on `STOP` too and blocks every text until the patient texts `START`, so safety replies then only show on the website.
+- **`STOP` keeps safety on:** after `STOP`, the coach sends nothing except safety replies.
 - **Unclear replies:** the coach asks one short question and leaves the task open.
 - **AI failure:** on an error, a refusal, or invalid output, the app says it did not understand, keeps the task open, and leaves the keyword rules running.
-- **Private by default:** texts and calendar titles say "morning medicine" and leave out the drug name, because a text can show on a lock screen. The recap card also leaves out symptoms. The app shows the full detail. A messaging service can read the texts it carries, and Sendblue uses SMS when a phone has no iMessage.
-- **One conversation only:** the messaging channel asks for texts from the patient's number to the Sage number and nothing else, and stores nothing before the patient signs up.
-- **It never answers itself:** the channel only accepts incoming texts, each one once.
+- **Private by default:** texts and calendar titles say "morning medicine" and leave out the drug name, because a text can show on a lock screen. The recap card also leaves out symptoms. The app shows the full detail.
+- **Nothing before sign-up:** the coach does not read or store a text until the patient has agreed and signed in.
 - **Uploaded text is data:** instructions inside a document aimed at the AI are ignored, and the patient confirms every task.
 
 The keyword list and thresholds have not been reviewed by a clinician. A message such as "no chest pain today" will trigger a false alarm. We accept this in the prototype because a false alarm costs less than a missed emergency.
@@ -221,11 +225,12 @@ The keyword list and thresholds have not been reviewed by a clinician. A message
 
 | Call | Input | Output |
 |---|---|---|
+| `read_photo` | A photo of the note | Its words, with [unclear] where it cannot read |
 | `extract_plan` | PDF or text | `Plan` |
 | `read_reply` | Message, open tasks, last 7 days of log | `ReplyReading` |
 | `write_reply` | Chosen action, relevant task, last 7 days of log | One short text |
 
-- The first two use structured outputs checked against Pydantic models, so code never parses free text from the AI.
+- `extract_plan` and `read_reply` use structured outputs checked against Pydantic models, so code never parses free text from the AI.
 - `write_reply` gets the facts to state from code. It is told: use one detail from the log, at most 2 sentences and 1 question, plain words, no diagnosis, no medicine changes, and no guilt. When it explains why a task matters, it uses the doctor's note first and labels anything else as general information.
 - After extraction, code checks that every `source_quote` appears in the document. If one does not, the task is marked unclear. For PDFs, this check runs on text extracted by `pypdf`.
 
@@ -268,18 +273,20 @@ State lives in one JSON file: the phone number, the verified flag, the consent t
 | Server | Python, FastAPI | Real |
 | Interface | One page of plain HTML, CSS, and JavaScript | Real |
 | AI | Claude API, `claude-opus-5-6` | Real with a key. Without one, answers prepared by hand for the sample note |
-| Sign-up code | Generated and checked by the server, sent through the texting channel | Real |
+| Sign-up code | Generated and checked by the server, shown on the page | Real check, but it does not prove who owns the number |
 | App on the phone | Web app opened in Safari over the same Wi-Fi | Real |
-| Texting | The Messages page, and the Sendblue API when its keys are set | Website: real. Sendblue: built from its public docs and tested against a fake server, not with an account |
+| Texting | The Messages page | Simulated: the coach and its replies are real, but no phone gets a text |
 | Recap card | Drawn with Pillow | Real |
 | Time | The computer's date and time. Without `--keep`, it can also skip ahead | Real |
 | Calendar | Downloaded `.ics` file | Real file, one-way |
 | Storage | Local JSON file | Real |
 | Sample note | Invented | Fictional |
 
+**Hosting:** with `--hosted`, a private cookie leads each visitor to their own copy of the coach, with their own time zone. AI calls are capped at 60 per visitor and 300 per day (reading a note counts as 5, copying a photo as 2), and after that, or if a call fails, the prepared answers take over. The safety keywords never depend on either. A visitor's data is deleted a day after their last visit, when the server restarts, or when they choose "Start over". The page asks visitors to use made-up details.
+
 **Alternatives**
 - **Automating the Messages app on a Mac:** we built this first and removed it. It needs permission to control Messages, and reading replies would open the owner's own conversations to the app.
-- **Why Sendblue:** it is a web API, so nothing runs on the computer. It has a free plan with up to 10 verified contacts. Sage asks it for new texts every 3 seconds, because a webhook would need a public web address. Real use needs a dedicated plan and a signed health-data agreement.
+- **Sendblue, an iMessage service:** we built this too and removed it before using it with an account. Its free plan covers 10 phones, and each has to text Sage first, which is too much to ask of someone trying the app. Real use needs a paid plan and a signed health-data agreement.
 - **Twilio SMS:** a trial only texts up to 5 verified numbers and expires after 30 days, and US texting needs number registration first.
 - **Email-to-text:** free, but AT&T has shut it down and Verizon is phasing it out.
 - **An App Store app:** this needs a developer account and review time, and would not change the experience.
@@ -298,7 +305,7 @@ The app is one website that fits a computer and an iPhone. The menu runs across 
 1. **Sign up:** phone number, consent, then the code.
 2. **Today:** the next thing to do as the headline, the week in the organizer, and the chosen day below it. If the coach said to call the clinic, that is the headline.
 3. **Plan:** the doctor's sentence beside what the coach will text about. Upload or type, check, and confirm. Times and days can be edited later.
-4. **Messages:** the thread and a reply box, beside today's tasks. Without `--keep`, also suggested replies and "Skip to the next text".
+4. **Messages:** the thread, a reply box, and a button to send a photo or PDF, beside today's tasks. Without `--keep`, also suggested replies and "Skip to the next text".
 5. **Calendar:** each task across the week, with "Add to my calendar".
 6. **Log:** the plain-text record laid out as a sheet of paper, with "Download for my doctor".
 
@@ -308,17 +315,18 @@ The app is one website that fits a computer and an iPhone. The menu runs across 
 app.py               routes and start-up
 models.py            data types from section 9
 coach.py             sign-up, schedule, order of the safety checks, choice of reply
-ai.py                the three AI calls
+ai.py                the four AI calls
 rules.py             safety levels, reminder rules, check on AI-written texts
-channel.py           how texts travel: the website, or Sendblue
 mock.py              for trying Sage: skipping ahead, prepared answers, earlier days
 first_run.py         installs packages on the first run
+hosted.py            a public server: a copy per visitor, and limits on AI calls
+documents.py         opens a photo, PDF, or text file
 daylog.py            text rendering of the log, and the week for the app
 card.py              the recap card
 calendar_file.py     .ics export
 static/              index.html, style.css, app.js, the logo, and the two fonts
-samples/             the fictional doctor's note, earlier days, prepared AI answers
-tests/               safety, reminders, a full day, the reviewer's path, AI failures, texting
+samples/             the fictional doctor's note, things to say, earlier days, prepared AI answers
+tests/               safety, reminders, a full day, the reviewer's path, AI failures, the sample data, hosting
 ```
 
 | Route | Who can use it | Purpose |
@@ -327,7 +335,7 @@ tests/               safety, reminders, a full day, the reviewer's path, AI fail
 | `GET /state` | Signed in | Tasks, plan, log, and time |
 | `POST /plan`, `POST /plan/confirm` | Signed in | Extract a draft, then save the reviewed plan |
 | `GET /log.txt`, `GET /calendar.ics` | Signed in, or a link that expires within 2 hours | Downloads |
-| `POST /text`, `GET /cards/...` | Signed in | The Messages page |
+| `POST /text`, `POST /text/file`, `GET /cards/...` | Signed in | The Messages page |
 | `/sample/...` | Not with `--keep` | The sample note and skipping ahead |
 
 `rules.py` makes no AI calls and does no file access, so it can be tested alone and changed easily during the live interview.
@@ -346,11 +354,11 @@ tests/               safety, reminders, a full day, the reviewer's path, AI fail
 10. A wrong or expired code does not sign the patient in.
 11. A task edited in the app changes the next text, and a text reply changes the task in the app.
 12. The app opens and works on an iPhone.
-13. A text from the patient's phone reaches the coach, and texts from anyone else are ignored.
-14. Another device cannot read data without signing in, or make Sage text a new number.
+13. On a hosted site, visitors cannot see each other's data, and AI calls stop at their limit.
+14. Another device cannot read saved data without signing in, or sign up a new number.
 
-Automated tests cover 1 to 8, 10, 11, and 14. They also cover the content of the calendar file, and the AI and messaging requests against fake servers. Still to check by hand: the calendar file in a calendar app, a live API key, the app on a real iPhone, and a real text in each direction.
+Automated tests cover 1 to 8, 10, 11, 13, and 14. They also cover the content of the calendar file, and the AI requests against a fake server. Still to check by hand: the calendar file in a calendar app, a live API key, and the app on a real iPhone.
 
 ## 14. If something has to go
 
-We cut in this order: corrections by text, the in-app calendar list (keeping the file), PDF upload (keeping typed text), then the recap card. We do not cut the safety tests.
+We cut in this order: corrections by text, the in-app calendar list (keeping the file), photo and PDF upload (keeping typed text), then the recap card. We do not cut the safety tests.

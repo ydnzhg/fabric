@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 DAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]  # same order as date.weekday()
+DAY_NAMES = dict(zip(DAYS, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]))
 Day = Literal["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
 
 
@@ -136,7 +137,6 @@ class Message(BaseModel):
     text: str
     at: str                         # ISO, to the minute
     image: str | None = None        # file name of a recap card
-    delivered: bool = True
     safety: bool = False            # the website shows these at once, with no typing animation
 
 
@@ -155,5 +155,6 @@ class State(BaseModel):
     paused: Literal["stop", "safety"] | None = None
     plan: Plan = Field(default_factory=Plan)
     draft: Plan | None = None       # extracted but not confirmed; never used for reminders
+    draft_question: str | None = None       # what we asked by text about the draft
     messages: list[Message] = []
     days: dict[str, DayRecord] = {}

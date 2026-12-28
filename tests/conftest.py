@@ -1,4 +1,5 @@
-"""Stand-ins for the clock, the texting service, and Claude, so the tests run anywhere in a second."""
+"""Stand-ins for the clock and Claude, so the tests run anywhere in a second."""
+import json
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -11,7 +12,6 @@ sys.path.insert(0, str(ROOT))
 
 from ai import AIError                                      # noqa: E402
 from coach import Coach                                     # noqa: E402
-from channel import WebChannel                            # noqa: E402
 from mock import SAMPLE, SavedAI, earlier_days              # noqa: E402, F401
 from models import ReplyReading                             # noqa: E402
 
@@ -46,7 +46,7 @@ class FakeAI(SavedAI):
 
 
 def new_coach(ai, tmp_path, at: str = "2026-02-28T18:00") -> Coach:
-    return Coach(ai, WebChannel(), tmp_path / "state.json", FakeClock(at))
+    return Coach(ai, tmp_path / "state.json", FakeClock(at))
 
 
 def sign_in(c: Coach) -> Coach:

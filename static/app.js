@@ -8,8 +8,8 @@ let S = null;                       // the latest /state, or null when signed ou
 let tab = "Today", picked = null;   // the open page, and the day chosen in the organizer
 let reviewing = null, draft = null; // the plan on the review page, and the patient's edits to it
 let adding = false;                 // showing the "add instructions" page over a confirmed plan
-let step = "phone", phone = "", last = "";
-let shownCode = null, typed = "";   // the code, when there is no phone to text it to, and a reply being typed
+let step = "phone", phone = "", last = "";      // the sign-up step: phone or code
+let shownCode = null, typed = "";   // the sign-in code, and a reply being typed
 let filled = {}, said = {};         // how full each capsule was, and what each line said, so a change can animate
 let seen = 0;                       // how many messages have been shown
 let sending = null, delivered = false, waited = 0;      // the reply on its way to the server, and how long it took
@@ -23,6 +23,7 @@ const dateOf = iso => new Date(iso + "T12:00");
 const longDay = iso => dateOf(iso).toLocaleDateString("en-US", {weekday:"long", month:"long", day:"numeric"});
 const dayNames = days => days.length === 7 ? "Every day" : DAYS.filter(([d]) => days.includes(d)).map(x => x[1]).join(", ");
 const hours = n => `${n} hour${n === 1 ? "" : "s"}`;
+const isPublic = "public" in document.body.dataset;      // hosted for anyone to try
 const errorBox = `<p id="error" class="note error" role="alert" hidden></p>`;
 
 // ---------- talking to the server ----------
@@ -30,7 +31,8 @@ const errorBox = `<p id="error" class="note error" role="alert" hidden></p>`;
 async function api(path, body) {
   const isForm = body instanceof FormData;
   const r = await fetch(path, body === undefined ? {} : {
-    method:"POST", body: isForm ? body : JSON.stringify(body), headers: isForm ? {} : {"Content-Type":"application/json"} });
+    method:"POST", body: isForm ? body : JSON.stringify(body), 
+    headers: {...(isForm ? {} : {"Content-Type":"application/json"}), "X-Time-Zone":Intl.DateTimeFormat().resolvedOptions().timeZone || ""} });
   if (!r.ok) {
     const detail = (await r.json().catch(() => ({}))).detail;
     throw Object.assign(new Error(typeof detail === "string" ? detail : "That did not work. Please try again."), {status:r.status});
@@ -88,23 +90,24 @@ const quote = t => t.unclear ? `<blockquote class="unclear">I could not find thi
 
 // ---------- sign-up ----------
 
-function signUp() {
-  $("bar").hidden = true;
-  const box = DAYS.map(([d], i) => ["medicine","activity"].map(kind =>
-    `<div class="${i > 3 ? "ahead" : ""}">${kind === "medicine" || i % 3 !== 1 ? `<i class="dose ${kind} ${i > 3 ? "" : "done"}" style="--i:${i}"></i>` : ""}</div>`).join("")).join("");
-  main.innerHTML = `<div class="welcome"><div class="box" aria-hidden="true">${box}</div><div><span class="brand"><img src="/static/logo.svg" alt="">Sage</span>${step === "phone" ? `
+const signUpSteps = {
+  phone: () => `
     <h1>Your doctor's instructions, one text at a time</h1>
     <p class="lede">Add the note from your visit. I'll text you when each thing is due, and keep a log for your next appointment.</p>
+    ${isPublic ? `<p class="note">Anyone can try Sage here. Please use a made-up doctor's note, not your own health information. What you type is sent to an AI service.</p>` : ""}
     <form id="f">
       <label for="phone">Your phone number</label>
-      <input id="phone" type="tel" autocomplete="tel" value="${esc(phone)}" required>
-      <label class="check"><input id="consent" type="checkbox"> <span>Send me daily texts from Sage. I can text STOP at any time.</span></label>
+      <input id="phone" type="tel" autocomplete="tel" value="${esc(phone)}" aria-describedby="where" required>
+      <p class="fine" id="where" style="margin-top:6px">Your texts appear here on the website. Nothing is sent to your phone, so any 10-digit number works.</p>
+      <label class="check"><input id="consent" type="checkbox"> <span>Send me daily texts on the Messages page. I can reply STOP at any time.</span></label>
       ${errorBox}
-      <button class="btn main" data-busy="Sending your code">Text me a code</button>
+      <button class="btn main" data-busy="One moment">Get my code</button>
     </form>
-    <p class="fine">Sage is an AI, not a doctor. In an emergency, call 911.</p>` : `
+    <p class="fine">Sage is an AI, not a doctor. In an emergency, call 911.</p>`,
+
+  code: () => `
     <h1>Check your messages</h1>
-    <p class="lede">${shownCode ? "Your texts show up on this website, so here is the code." : `I sent a 6-digit code to ${esc(phone)}. It works for 10 minutes.`}</p>
+    <p class="lede">${shownCode ? "Your texts show up on this website, so here is the code." : "Your code is on the Messages page of the computer that runs Sage. It works for 10 minutes."}</p>
     ${shownCode ? `<div class="thread solo"><p class="bubble coach new">Your Sage code is ${esc(shownCode)}. It works for 10 minutes.</p></div>` : ""}
     <form id="f">
       <label for="code">Your code</label>
@@ -112,21 +115,23 @@ function signUp() {
       ${errorBox}
       <button class="btn main" data-busy="Checking">Sign in</button>
       <button type="button" class="btn plain" id="back">Change the number or get a new code</button>
-    </form>`}</div></div>`;
-  $("f").onsubmit = e => {
-    e.preventDefault();
-    act(e.target.querySelector(".main"), async () => {
-      if (step === "phone") {
-        phone = $("phone").value;
-        shownCode = (await api("/signup", {phone, consent:$("consent").checked})).code;
-        step = "code"; signUp(); $("code").focus();
-      } else {
-        await api("/verify", {code:$("code").value});
-        step = "phone"; last = ""; tab = "Today"; await load();
-      }
-    });
+    </form>`,
+};
+
+function signUp() {
+  $("bar").hidden = true;
+  const box = DAYS.map(([d], i) => ["medicine","activity"].map(kind =>
+    `<div class="${i > 3 ? "ahead" : ""}">${kind === "medicine" || i % 3 !== 1 ? `<i class="dose ${kind} ${i > 3 ? "" : "done"}" style="--i:${i}"></i>` : ""}</div>`).join("")).join("");
+  main.innerHTML = `<div class="welcome"><div class="box" aria-hidden="true">${box}</div><div><span class="brand"><img src="/static/logo.svg" alt="">Sage</span>${signUpSteps[step]()}</div></div>`;
+  const go = next => { step = next; signUp(); $("code")?.focus(); };
+  const enter = async code => { await api("/verify", {code}); step = "phone"; last = ""; tab = "Today"; await load(); };
+  const register = async () => {
+    phone = $("phone").value;
+    shownCode = (await api("/signup", {phone, consent: $("consent").checked})).code;
+    go("code");
   };
-  if ($("back")) $("back").onclick = () => { step = "phone"; signUp(); };
+  $("f").onsubmit = e => { e.preventDefault(); act(e.target.querySelector(".main"), () => step === "phone" ? register() : enter($("code").value)); };
+  if ($("back")) $("back").onclick = () => go("phone");
 }
 
 // ---------- today ----------
@@ -162,14 +167,16 @@ const taskList = day => `<ol class="times">${day.tasks.map(t => `<li><time>${clo
   <div><h3>${esc(t.title)}</h3><p class="quiet">${esc(t.detail)}</p>${day.when === "ahead" ? "" : `<p class="outcome" data-was="${esc(day.date + t.task_id)}">${esc(t.outcome)}</p>`}</div></li>`).join("")}</ol>`;
 
 function today() {
+  if (!S.plan.confirmed && S.draft) return `<h1>Is your plan right?</h1>
+    <p class="lede">I read your doctor's note. Check each item, and then I'll start texting you.</p>
+    <div class="actions"><button class="btn main" id="go">Check my plan</button></div>`;
   if (!S.plan.confirmed) return `<h1>Start with your doctor's note</h1>
-    <p class="lede">Upload the paper from your visit or type what it says. I'll turn it into a daily plan for you to check.</p>
+    <p class="lede">Upload it or type what it says, here or in Messages. I'll turn it into a daily plan for you to check.</p>
     <div class="actions"><button class="btn main" id="go">Add my instructions</button></div>`;
   picked = S.week.find(d => picked && d.date === picked.date) || S.week.find(d => d.when === "today");
   const now = picked.when === "today";
   return `<h1 data-was="headline">${esc(headline())}</h1>
     <p class="lede">${esc(S.today.split(",").slice(0,2).join(","))}, ${esc(S.time)}. ${S.paused ? "Text START to turn them back on." : "Answer my texts and this page keeps up."}</p>
-    ${S.texts_problem ? `<p class="note error" role="alert">${esc(S.texts_problem)}</p>` : ""}
     ${organizer()}
     <div class="dayview">
       <section><h2>${now ? "Today" : esc(longDay(picked.date))}</h2>
@@ -191,19 +198,20 @@ const bubble = (m, before, isNew = "") => `${before && before.at === m.at ? "" :
 function messages() {
   const day = S.week.find(d => d.when === "today"), list = S.messages.slice(0, seen);
   return `<h1>Messages</h1>
-    <p class="lede">${S.to_phone ? `Sage also texts ${esc(S.phone)}. Reply there or here.` : "This is where Sage texts you. Reply here."}</p>
+    <p class="lede">This is where Sage texts you. Reply here, or send your doctor's note.</p>
     <div class="dayview">
       <section id="talk">
         <div class="thread" id="thread" role="log" tabindex="0" aria-label="Messages with Sage">${list.map((m, i) => bubble(m, list[i-1])).join("")}${
           sending ? `<p class="bubble patient">${esc(sending)}</p>` : ""}${sending || typing ? DOTS : ""}</div>
-        ${S.replies.length ? `<div class="chips" aria-label="Suggested replies">${S.replies.map(r => `<button class="chip" data-say="${esc(r)}">${esc(r)}</button>`).join("")}</div>` : ""}
-        <form class="say" id="say"><input id="text" type="text" aria-label="Your reply" placeholder="Reply" autocomplete="off" maxlength="1000" value="${esc(typed)}"><button class="btn main">Send</button></form>
-        ${errorBox}${S.texts_problem ? `<p class="note error">${esc(S.texts_problem)}</p>` : ""}
-        ${S.live_ai ? "" : `<p class="fine">Without an API key, Sage only understands the suggested replies. Its safety rules work on anything you type.</p>`}
+        ${S.replies.length ? `<div class="chips" aria-label="Suggested replies">${S.replies.map(r => `<button class="chip" data-say="${esc(r)}">${r.includes("\n") ? "Send the sample doctor's note" : esc(r)}</button>`).join("")}</div>` : ""}
+        <form class="say" id="say"><label class="btn attach" title="Send a photo or PDF"><input id="photo" type="file" accept="image/*,.heic,.pdf,.txt" aria-label="Send a photo, PDF, or text file"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></label>
+          <textarea id="text" rows="1" aria-label="Your reply" placeholder="${S.plan.confirmed || S.draft ? "Reply" : "Type or paste your doctor's note"}" autocomplete="off" maxlength="20000">${esc(typed)}</textarea><button class="btn main">Send</button></form>
+        ${errorBox}
+        ${S.live_ai ? "" : `<p class="fine">${isPublic ? "Live AI has reached its limit for now, so" : "Without an API key,"} Sage only understands the suggested replies. Its safety rules work on anything you type.</p>`}
       </section>
       <div class="side"><section><h2 id="clock">${dayAndTime(rolling || new Date(S.now))}</h2>
-          ${S.sample ? `<p class="lede">${S.sample.skipped ? "You skipped ahead. Restart Sage to come back to the real time." : "This is the real time. Texts arrive when they are due, or you can skip ahead."}</p>
-          <div class="actions" style="margin-top:12px"><button class="btn" id="skip" data-busy="Skipping">Skip to the next text</button></div>` : ""}</section>
+          ${S.sample ? `<p class="lede">${S.sample.skipped ? isPublic ? "You skipped ahead. Start over to come back to the real time." : "You skipped ahead. Restart Sage to come back to the real time." : "This is the real time. Texts arrive when they are due, or you can skip ahead."}</p>
+          <div class="actions" style="margin-top:12px"><button class="btn" id="skip" data-busy="Skipping">Skip to the next text</button>${isPublic ? `<button class="btn plain" id="over">Start over</button>` : ""}</div>` : ""}</section>
         <section><h2>Today</h2>${day.tasks.length ? taskList(day) : `<p class="lede">${S.plan.confirmed ? "Nothing is planned." : "Add your plan to begin."}</p>`}</section></div>
     </div>`;
 }
@@ -213,21 +221,28 @@ const toBottom = smooth => $("thread").scrollTo({top:$("thread").scrollHeight, b
 function wireMessages(scrolledUpTo) {
   if (scrolledUpTo === null) toBottom(); else $("thread").scrollTop = scrolledUpTo;      // never pull a reader back down
   $("thread").querySelectorAll("img").forEach(i => i.onload = () => scrolledUpTo === null && toBottom());
-  $("text").oninput = e => typed = e.target.value;
+  const box = $("text"), grow = () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight + 2, 160) + "px"; };
+  grow();
+  box.oninput = () => { typed = box.value; grow(); };
+  box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("say").requestSubmit(); } };
+  $("photo").onchange = e => e.target.files[0] && send($("say").querySelector("button"), "", e.target.files[0]);
   $("say").onsubmit = e => { e.preventDefault(); if (typed.trim()) send(e.target.querySelector("button"), typed); };
   main.querySelectorAll(".chip").forEach(b => b.onclick = () => send(b, b.dataset.say));
   if ($("skip")) $("skip").onclick = e => act(e.target, async () => { await api("/sample/skip", {}); last = ""; await load(); });
+  if ($("over")) $("over").onclick = e => act(e.target, async () => { await api("/start-over", {}); location.reload(); });
   showNext();
 }
 
 // Show the patient's own text right away, then dots until the server has really answered.
-const send = (button, text) => sending ? null : act(button, async () => {
+const send = (button, text, file) => sending ? null : act(button, async () => {
   const began = Date.now();
-  sending = text.trim(); typed = $("text").value = "";
+  sending = file ? "Sent a photo or file" : text.trim(); typed = $("text").value = "";
   $("thread").querySelector(".typing")?.remove();
   $("thread").insertAdjacentHTML("beforeend", `<p class="bubble patient new">${esc(sending)}</p>${DOTS}`);
   toBottom(true); showNext();
-  try { await api("/text", {text}); }
+  const form = new FormData();
+  if (file) form.append("file", file, file.name || "photo");
+  try { await (file ? api("/text/file", form) : api("/text", {text})); }
   catch (e) { typed = text; sending = null; render(); throw e; }
   delivered = true; waited = Date.now() - began;
   last = ""; await load();
@@ -293,10 +308,10 @@ function plan() {
 
 function addPlan() {
   main.innerHTML = `<h1>Add your doctor's instructions</h1>
-    <p class="lede">You'll check every item before I text you.</p>
+    <p class="lede">You'll check every item before I text you.${isPublic ? " Please use a made-up note." : ""}</p>
     <form class="add" id="f">
-      <div class="drop"><b id="name">Choose a PDF or text file</b><span class="quiet" id="hint">or drop it here</span>
-        <input id="file" type="file" aria-label="PDF or text file" accept=".pdf,.txt,application/pdf,text/plain"></div>
+      <div class="drop"><b id="name">Choose a photo, PDF, or text file</b><span class="quiet" id="hint">or drop it here</span>
+        <input id="file" type="file" aria-label="Photo, PDF, or text file" accept="image/*,.heic,.pdf,.txt"></div>
       <div><label for="text">Or type what it says</label>
         <textarea id="text" placeholder="Walk 30 minutes, 5 days a week."></textarea></div>
       ${errorBox}
@@ -304,7 +319,7 @@ function addPlan() {
       ${S.sample ? `<button type="button" class="btn" id="sample" data-busy="Reading the sample note">Use the sample note</button>` : ""}
       ${S.plan.confirmed ? `<button type="button" class="btn plain" id="cancel">Cancel</button>` : ""}</div>
     </form>`;
-  $("file").onchange = e => { const f = e.target.files[0]; $("name").textContent = f ? f.name : "Choose a PDF or text file"; $("hint").textContent = f ? "Ready to read" : "or drop it here"; };
+  $("file").onchange = e => { const f = e.target.files[0]; $("name").textContent = f ? f.name : "Choose a photo, PDF, or text file"; $("hint").textContent = f ? "Ready to read" : "or drop it here"; };
   const read = async (file, text) => {
     const form = new FormData();
     if (file) form.append("file", file, file.name || "sample.pdf"); else form.append("text", text);
@@ -425,7 +440,7 @@ async function load() {
     const before = S, news = before ? next.messages.slice(before.messages.length).filter(m => m.sender === "coach") : [];
     if (!before) seen = next.messages.length;
     if (delivered) {                // the reply we sent is now part of the thread
-      const i = next.messages.findLastIndex(m => m.sender === "patient" && m.text === sending);
+      const i = next.messages.findLastIndex(m => m.sender === "patient" && sending.startsWith(m.text));
       if (i >= 0) { seen = Math.max(seen, i + 1); sending = null; delivered = false; }
     }
     if (news.length && tab !== "Messages") notify(news.at(-1));

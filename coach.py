@@ -8,11 +8,11 @@ from pathlib import Path
 
 import card
 import daylog
+import documents
 import rules
 from ai import AIError
-from channel import digits
 from daylog import clock, hours
-from models import (DAYS, DayRecord, Level, Message, Plan, ReplyReading, SignupCode, State, SymptomReport, Task,
+from models import (DAY_NAMES, DAYS, DayRecord, Level, Message, Plan, ReplyReading, SignupCode, State, SymptomReport, Task,
                     TaskRecord, TaskUpdate)
 
 # ---------- fixed texts: never written by the AI ----------
@@ -37,16 +37,22 @@ CLINIC_TEXT = "Please call {clinic} today and tell them about this. If it gets s
 CONFUSED = ("Sorry, I did not understand that. Reply \"done\", or a time like \"9:30\". If you feel unwell, call "
             "your clinic, or 911 in an emergency.")
 WELCOME = ("Hello, I'm Sage, your daily health coach. I am an AI, not a doctor. In an emergency, call 911. "
-           "Text STOP at any time to stop these texts.")
+           "Text STOP at any time to stop these texts. To begin, send me your doctor's instructions: type them here, send a "
+           "photo or a PDF, or add them on the website.")
 
 
 class SignupError(Exception):
     pass
 
 
+def digits(phone: str | None) -> str:
+    """The last 10 digits, so +1 (617) 555-0142 and 6175550142 match."""
+    return "".join(c for c in phone or "" if c.isdigit())[-10:]
+
+
 class Coach:
-    def __init__(self, ai, channel, path: Path | None = None, clock=datetime.now):
-        self.ai, self.channel, self.path, self.clock = ai, channel, path, clock     # tests pass their own clock
+    def __init__(self, ai, path: Path | None = None, clock=datetime.now):
+        self.ai, self.path, self.clock = ai, path, clock     # tests pass their own clock
         self.lock = threading.RLock()       # texts and the app can arrive at the same time
         self.last_code_at = 0.0
         self.s = State.model_validate_json(path.read_text()) if path and path.exists() else State()
@@ -57,10 +63,7 @@ class Coach:
             self.path.write_text(self.s.model_dump_json(indent=1))
 
     def start(self) -> None:
-        """Listen for texts and check the schedule every few seconds."""
-        if self.s.verified:
-            self.channel.connect(self.s.phone)
-        self.channel.start(self.handle)
+        """Check the schedule every few seconds."""
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
@@ -87,11 +90,10 @@ class Coach:
         return self.s.days.setdefault(key, DayRecord(date=key))
 
     def _send(self, text: str, safety: bool = False, image: Path | None = None) -> None:
-        """After STOP, only safety texts go out."""
+        """Put a text in the thread on the Messages page. After STOP, only safety texts go out."""
         if self.s.paused == "stop" and not safety:
             return
-        delivered = self.channel.send(text, str(image) if image else None)
-        self.s.messages.append(Message(sender="coach", text=text, at=self._stamp(), delivered=delivered, safety=safety,
+        self.s.messages.append(Message(sender="coach", text=text, at=self._stamp(), safety=safety,
                                        image=image.name if image else None))
         self.save()
 
@@ -108,7 +110,7 @@ class Coach:
     # ---------- sign-up ----------
 
     def signup(self, phone: str, consent: bool, may_register: bool = True) -> None:
-        """Text a code. may_register=False (another device) only allows a number we already know."""
+        """Send a sign-in code. may_register=False (another device) only allows a number we already know."""
         with self.lock:
             if len(digits(phone)) != 10:
                 raise SignupError("Please enter a 10-digit phone number.")
@@ -118,20 +120,14 @@ class Coach:
             if self.s.verified and not known:
                 raise SignupError("This coach is already set up for another phone number.")
             if not known and not may_register:
-                # Never let a visitor on the Wi-Fi make Sage text a stranger.
                 raise SignupError("Please sign up on the computer that runs Sage first. Then you can sign in here.")
             if time.time() - self.last_code_at < 20:
                 raise SignupError("I just sent a code. Please wait 20 seconds and try again.")
-            self.last_code_at = time.time()
             if not known:
                 self.s.phone, self.s.consent_at = phone, self._stamp()
-            self.channel.connect(phone)
+            self.last_code_at = time.time()
             self.s.code = SignupCode(value=f"{secrets.randbelow(10**6):06d}", expires=time.time() + 600)
-            text = f"Your Sage code is {self.s.code.value}. It works for 10 minutes."
-            self._send(text, safety=True)
-            if not self.s.messages[-1].delivered:
-                self.last_code_at = 0.0
-                raise SignupError(f"The code could not be sent. {self.channel.status}")
+            self._send(f"Your Sage code is {self.s.code.value}. It works for 10 minutes.", safety=True)
 
     def verify(self, value: str) -> str:
         """Returns a session token for the browser."""
@@ -172,6 +168,7 @@ class Coach:
                 clinic_name=found.clinic_name or "your clinic", doctor_name=found.doctor_name or "your doctor",
                 tasks=tasks, sleep_goal_hours=found.sleep_goal_hours, notes=found.notes, questions=questions,
                 symptom_rules=[r for r in found.symptom_rules if squash(r.source_quote) in squash(text)])
+            self.s.draft_question = None
             self.save()
             return self.s.draft
 
@@ -206,7 +203,7 @@ class Coach:
             listing = " ".join(f"{t.title} at {clock(t.time)}." for t in saved)
             if first_time:
                 self._open_today(first_day=True)
-                self._send(f"Your plan is ready. {listing} I will text you at each time.")
+                self._send(f"Your doctor's instructions are added and your plan is ready. {listing} I will text you at each time. The website shows the full plan.")
             elif new:
                 self._send(f"Your new plan starts tomorrow. {listing}")
             else:
@@ -339,13 +336,14 @@ class Coach:
 
     # ---------- every incoming text ----------
 
-    def handle(self, text: str) -> None:
+    def handle(self, text: str, file: bytes | None = None) -> None:
         with self.lock:
             if not self.s.verified:
                 return                  # no consent yet, so we do not read or store it
             self._open_today()
-            text = text.strip()[:1000]
-            self.s.messages.append(Message(sender="patient", text=text, at=self._stamp()))
+            is_note = rules.looks_like_note(text, self.s.plan.confirmed)
+            text = text.strip()[:documents.MAX_TEXT if is_note else 1000]
+            self.s.messages.append(Message(sender="patient", text=text or "Sent a photo or file", at=self._stamp()))
             self.save()
             word = text.upper().strip(" .!")
             if word == "STOP":
@@ -354,9 +352,74 @@ class Coach:
             elif word == "START":
                 self.s.paused = None
                 self._send("Your texts are back on.")
+            elif file or is_note:
+                self._read_note(text, file)
             else:
                 self._respond(text)
             self.save()
+
+    # ---------- doctor's instructions sent by text ----------
+
+    def _read_note(self, text: str, file: bytes | None) -> None:
+        # Words sent along with a file get the same safety check as any other text.
+        if file and rules.keyword_level(text) >= Level.OVERDOSE:
+            return self._urgent(rules.keyword_level(text), text)
+        now = " If you feel any of this right now, call 911." if rules.keyword_level(text) >= Level.OVERDOSE else ""
+        try:
+            words, pdf = documents.read(file, self.ai) if file else (text, None)
+            draft = self.add_plan(words, pdf)
+        except documents.DocumentError as e:
+            return self._send(str(e) + now)
+        except AIError as e:
+            print(f"Could not read a note sent by text: {e}")
+            return self._send(("I could not read that. Please send a clearer photo, type what it says, or add it on the website."
+                               if self.ai.live else "Live AI is off right now, so I can only read the sample note.") + now)
+        if not draft.tasks:
+            self.s.draft = None
+            return self._send("I did not find anything to do each day in that. Please send the part with your medicines or activities." + now)
+        listing = "\n".join(f"\u2022 {t.title}, {clock(t.time)}{', ' + self._day_list(t.days) if t.days else ''}" for t in draft.tasks)
+        check = [t.title.lower() for t in draft.tasks if t.unclear]
+        self._ask_about_draft(f"I read your note from {draft.doctor_name}. This is what I would text you about:\n{listing}\n" +
+                              (f"Please check your {' and '.join(check)} on the website. I could not match it to the note word for word.\n" if check else "") +
+                              (now.strip() + "\n" if now else ""))
+
+    @staticmethod
+    def _day_list(days: list[str]) -> str:
+        return "every day" if len(days) == 7 else ", ".join(DAY_NAMES[d] for d in days)
+
+    def _ask_about_draft(self, before: str = "") -> None:
+        """Ask for any missing days, one task at a time, and then for a yes. Nothing starts without it."""
+        missing = next((t for t in self.s.draft.tasks if not t.days), None)
+        if missing:
+            ask = (f"Which {missing.days_per_week or ''} days".replace("  ", " ") + f" would you like for your {missing.title.lower()}? "
+                   "For example: Mon, Wed, Fri.")
+        else:
+            ask = "Is this right? Reply YES to start or NO to leave it. The website shows each item beside your doctor's words."
+        self.s.draft_question = before + ask
+        self._send(self.s.draft_question)
+
+    def _answer_draft(self, text: str) -> bool:
+        """Was this text an answer about the draft? With a plan running, only right after we asked, because "yes" could
+        also mean "yes, I took it"."""
+        last = next((m.text for m in reversed(self.s.messages) if m.sender == "coach"), None)
+        if not self.s.draft or not self.s.draft_question or self.s.plan.confirmed and last != self.s.draft_question:
+            return False
+        missing = next((t for t in self.s.draft.tasks if not t.days), None)
+        if rules.says_no(text):
+            self.s.draft = self.s.draft_question = None
+            self._send("OK, I did not add it. You can send the note again, or add it on the website and change it there.")
+        elif missing and (days := rules.read_days(text)):
+            missing.days = days
+            wanted = missing.days_per_week
+            self._ask_about_draft(f"{missing.title}: {self._day_list(days)}. " +
+                                  (f"Your note says {wanted} days, and you picked {len(days)}. " if wanted and wanted != len(days) else ""))
+        elif not missing and rules.says_yes(text):
+            self.confirm_plan(self.s.draft.tasks)
+        elif self.s.plan.confirmed:
+            return False
+        else:
+            self._ask_about_draft("Sorry, I did not understand that. ")
+        return True
 
     def _respond(self, text: str) -> None:
         plan, day = self.s.plan, self.day
@@ -365,10 +428,15 @@ class Coach:
         level = rules.keyword_level(text)
         if level >= Level.OVERDOSE:
             return self._urgent(level, text)
-        if not plan.confirmed:
-            return self._send("Please add your doctor's instructions in the app first. Then I can help each day.")
         names = [t.medicine_name for t in plan.tasks if t.medicine_name]
         medicine_question = rules.asks_medicine_change(text, names)
+        if not (level or medicine_question) and self._answer_draft(text):
+            return
+        if not plan.confirmed:
+            if level or medicine_question:
+                return self._fixed_reply(level, medicine_question, [], text)
+            return self._send("Please send me your doctor's instructions first. Type them here, send a photo or a PDF, or add "
+                              "them on the website. Then I can help each day.")
 
         # 2. The AI reads the message into fields.
         try:

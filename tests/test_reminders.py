@@ -5,7 +5,6 @@ from conftest import SAMPLE, FakeAI, SavedAI, new_coach, ready, run_until, said,
 
 import daylog
 from calendar_file import to_ics
-from channel import WebChannel
 from coach import Coach, SignupError
 
 
@@ -143,4 +142,4 @@ def test_calendar(coach):
 
 
 def test_state_survives_a_restart(coach):
-    assert Coach(SavedAI(), WebChannel(), coach.path).s == coach.s
+    assert Coach(SavedAI(), coach.path).s == coach.s

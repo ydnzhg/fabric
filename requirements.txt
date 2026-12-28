@@ -1,11 +1,12 @@
 anthropic>=2.25
 fastapi>=0.169
-httpx>=0.29
 pillow>=12
+pillow-heif>=1.1
 pydantic>=2.14
 pypdf>=7.4
 python-dotenv>=1.0
 python-multipart>=0.0.37
+tzdata>=2025.2
 uvicorn>=0.58
 # tests
 pytest>=9.2

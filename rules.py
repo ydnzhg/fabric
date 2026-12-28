@@ -6,7 +6,7 @@ The keyword lists and thresholds are starting values. No clinician has reviewed 
 import re
 from datetime import date, timedelta
 
-from models import DayRecord, Level, Plan, SymptomRule
+from models import DAYS, DayRecord, Level, Plan, SymptomRule
 
 # ---------- keywords ----------
 
@@ -61,6 +61,52 @@ def asks_medicine_change(text: str, medicine_names: list[str] = ()) -> bool:
     t = _clean(text)
     named = any(name.lower() in t for name in medicine_names)
     return bool(re.search(CHANGE, t) and (named or re.search(MEDICINE, t)))
+
+
+# ---------- adding a plan by text ----------
+
+INSTRUCTION = r"\b(\d+ ?(mg|mcg|ml|minutes?|hours?)|take|tablets?|capsules?|walk|daily|every (day|morning|night|evening)|times a (day|week)|days a week)\b"
+FIRST_PERSON = r"\b(i|i'm|i've|i'd|me|my|mine)\b"
+
+
+def looks_like_note(text: str, has_plan: bool) -> bool:
+    """A doctor's note tells someone what to do and never says "I". A note can mention chest pain without anyone having it,
+    so this runs before the keyword check. Anything short, or in the first person, is treated as the patient talking."""
+    t = _clean(text)
+    if re.search(FIRST_PERSON, t) or not re.search(INSTRUCTION, t):
+        return False
+    return len(t) >= (100 if has_plan or keyword_level(t) else 20)
+
+
+DAY_WORDS = {"MO": r"mon(day)?s?", "TU": r"tue(s(day)?)?s?", "WE": r"wed(nesday)?s?", "TH": r"thu(r(s(day)?)?)?s?",
+             "FR": r"fri(day)?s?", "SA": r"sat(urday)?s?", "SU": r"sun(day)?s?"}
+
+
+def read_days(text: str) -> list[str]:
+    """'Mon Wed Fri', 'Monday to Friday', 'weekdays', 'every day except Sunday'."""
+    t = _clean(text)
+    named = [(m.start(), m.end(), d) for d, words in DAY_WORDS.items() for m in re.finditer(rf"\b{words}\b", t)]
+    found = {d for _, _, d in named}
+    named.sort()
+    for (_, end, a), (start, _, b) in zip(named, named[1:]):
+        if re.fullmatch(r"\s*(-|\u2013|to|through|thru)\s*", t[end:start]):
+            i, n = DAYS.index(a), (DAYS.index(b) - DAYS.index(a)) % 7
+            found |= {DAYS[(i + k) % 7] for k in range(n + 1)}
+    if re.search(r"\bweekdays?\b", t):
+        found |= set(DAYS[:5])
+    if re.search(r"\bweekends?\b", t):
+        found |= set(DAYS[5:])
+    if re.search(r"\b(every ?day|daily|all (of them|week|days)|each day)\b", t):
+        found = set(DAYS) - found if re.search(r"\b(except|but|not)\b", t) else set(DAYS)
+    return [d for d in DAYS if d in found]
+
+
+def says_yes(text: str) -> bool:
+    return bool(re.match(r"(yes|yep|yeah|y|ok|okay|correct|right|looks (good|right)|that'?s right|sure)\b(?! but)", _clean(text).strip()))
+
+
+def says_no(text: str) -> bool:
+    return bool(re.match(r"(no|nope|cancel|wrong|not right)\b", _clean(text).strip()))
 
 
 # ---------- the doctor's own symptom rules ----------
