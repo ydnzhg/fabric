@@ -373,7 +373,7 @@ class Coach:
         except AIError as e:
             print(f"Could not read a note sent by text: {e}")
             return self._send(("I could not read that. Please send a clearer photo, type what it says, or add it on the website."
-                               if self.ai.live else "Live AI is off right now, so I can only read the sample note.") + now)
+                               if self.ai.live else "I could not read that one. Try the sample doctor's note.") + now)
         if not draft.tasks:
             self.s.draft = None
             return self._send("I did not find anything to do each day in that. Please send the part with your medicines or activities." + now)

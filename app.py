@@ -30,7 +30,7 @@ import daylog
 import documents
 import hosted
 import mock
-from ai import AIError, AISetupError, LiveAI
+from ai import AIError, LiveAI
 from calendar_file import to_ics
 from coach import Coach, SignupError, digits
 from models import Task
@@ -127,7 +127,6 @@ def create_app(coach: Coach, can_skip: bool = False, is_public: bool = False) ->
             "log": daylog.render_log(s.days, s.plan),
             "file_key": file_key(),
             "messages": [m.model_dump() for m in coach.s.messages],
-            "live_ai": coach.ai.live,
             "replies": mock.suggested_replies(coach) if can_skip else [],
             "sample": {"skipped": bool(coach.clock.ahead), "walk_day": mock.next_walk_day(coach)} if can_skip else None,
         }
@@ -143,12 +142,10 @@ def create_app(coach: Coach, can_skip: bool = False, is_public: bool = False) ->
             return coach.add_plan(documents.check(text), pdf).model_dump()
         except documents.DocumentError as e:
             raise HTTPException(400, str(e))
-        except AISetupError:
-            raise HTTPException(503, "The AI is not connected yet. Put a working ANTHROPIC_API_KEY in the .env file, then restart the app.")
         except AIError as e:
             print(f"Plan extraction failed: {e}")
             raise HTTPException(502, "I could not read those instructions. Please try again." if coach.ai.live else
-                                "Live AI is off right now, so Sage can only read the sample note. Choose \"Use the sample note\".")
+                                "I could not read that one. Choose \"Use the sample note\" to continue.")
 
     @app.post("/plan/confirm", dependencies=[Depends(signed_in)])
     def confirm(body: ConfirmIn):

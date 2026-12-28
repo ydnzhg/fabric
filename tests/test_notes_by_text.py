@@ -55,7 +55,7 @@ def test_a_file_we_cannot_use_says_what_to_do(tmp_path):
     c = newcomer(tmp_path)
     blank = io.BytesIO()
     Image.new("RGB", (50, 50)).save(blank, "PNG")
-    for data, hint in ((blank.getvalue(), "only read the sample note"), (b"\xff\xfe\x00", "send a photo"), (b"%PDF-broken", "could not open that PDF"),
+    for data, hint in ((blank.getvalue(), "Try the sample doctor"), (b"\xff\xfe\x00", "send a photo"), (b"%PDF-broken", "could not open that PDF"),
                        (b"x" * (documents.MAX_FILE + 1), "larger than 10 MB")):
         c.handle("", data)
         assert hint in said(c) and c.s.draft is None
@@ -126,7 +126,7 @@ def test_every_line_of_the_sample_data_works_without_a_key(tmp_path):
         before = len(c.s.messages)
         web.post("/text", json={"text": line})
         assert len(c.s.messages) == before + 2, line
-        assert not re.search("did not understand|not sure what you mean|only read the sample|good question for", said(c)), (line, said(c))
+        assert not re.search("did not understand|not sure what you mean|could not read that|good question for", said(c)), (line, said(c))
         for start, expected in (("a little dizzy", "This is day 3"), ("I have chest", "call 911 now"), ("I took 2", "Poison Control"),
                                 ("Should I skip", "can't advise"), ("I fell", "call Maple Street"), ("yes", "instructions are added")):
             if line.startswith(start):

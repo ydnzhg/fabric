@@ -61,12 +61,13 @@ def test_the_limits_stop_paid_calls_but_not_safety():
     ai = PaidAI()
     s = site(per_day=hosted.PLAN_COST + 2, ai=ai)
     a = with_plan(visit(s))
-    assert a.get("/state").json()["live_ai"]
+    first = next(iter(s.visitors.values())).coach
+    assert first.ai.live
     for _ in range(4):
         a.post("/text", json={"text": "in my own words"})
-    assert ai.calls == 2 and not a.get("/state").json()["live_ai"]
+    assert ai.calls == 2 and not first.ai.live
     b = visit(s, "6175550199")
-    assert not b.get("/state").json()["live_ai"]            # the daily limit is shared
+    assert not any(v.coach.ai.live for v in s.visitors.values())     # the daily limit is shared
     with_plan(b)                                            # the sample note still works
     b.post("/text", json={"text": "I have chest pain"})
     assert "call 911 now" in b.get("/state").json()["messages"][-1]["text"]

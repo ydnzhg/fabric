@@ -97,8 +97,7 @@ const signUpSteps = {
     ${isPublic ? `<p class="note">Anyone can try Sage here. Please use a made-up doctor's note, not your own health information. What you type is sent to an AI service.</p>` : ""}
     <form id="f">
       <label for="phone">Your phone number</label>
-      <input id="phone" type="tel" autocomplete="tel" value="${esc(phone)}" aria-describedby="where" required>
-      <p class="fine" id="where" style="margin-top:6px">Your texts appear here on the website. Nothing is sent to your phone, so any 10-digit number works.</p>
+      <input id="phone" type="tel" autocomplete="tel" value="${esc(phone)}" required>
       <label class="check"><input id="consent" type="checkbox"> <span>Send me daily texts on the Messages page. I can reply STOP at any time.</span></label>
       ${errorBox}
       <button class="btn main" data-busy="One moment">Get my code</button>
@@ -107,7 +106,7 @@ const signUpSteps = {
 
   code: () => `
     <h1>Check your messages</h1>
-    <p class="lede">${shownCode ? "Your texts show up on this website, so here is the code." : "Your code is on the Messages page of the computer that runs Sage. It works for 10 minutes."}</p>
+    <p class="lede">${shownCode ? "Enter the code I just sent you." : "Your code is on the Messages page of the computer that runs Sage. It works for 10 minutes."}</p>
     ${shownCode ? `<div class="thread solo"><p class="bubble coach new">Your Sage code is ${esc(shownCode)}. It works for 10 minutes.</p></div>` : ""}
     <form id="f">
       <label for="code">Your code</label>
@@ -207,7 +206,6 @@ function messages() {
         <form class="say" id="say"><label class="btn attach" title="Send a photo or PDF"><input id="photo" type="file" accept="image/*,.heic,.pdf,.txt" aria-label="Send a photo, PDF, or text file"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></label>
           <textarea id="text" rows="1" aria-label="Your reply" placeholder="${S.plan.confirmed || S.draft ? "Reply" : "Type or paste your doctor's note"}" autocomplete="off" maxlength="20000">${esc(typed)}</textarea><button class="btn main">Send</button></form>
         ${errorBox}
-        ${S.live_ai ? "" : `<p class="fine">${isPublic ? "Live AI has reached its limit for now, so" : "Without an API key,"} Sage only understands the suggested replies. Its safety rules work on anything you type.</p>`}
       </section>
       <div class="side"><section><h2 id="clock">${dayAndTime(rolling || new Date(S.now))}</h2>
           ${S.sample ? `<p class="lede">${S.sample.skipped ? isPublic ? "You skipped ahead. Start over to come back to the real time." : "You skipped ahead. Restart Sage to come back to the real time." : "This is the real time. Texts arrive when they are due, or you can skip ahead."}</p>

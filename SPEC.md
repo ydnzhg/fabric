@@ -43,7 +43,7 @@ Sage is a daily health coach. A sage is someone wise who gives good advice, and 
 - Pause all texts when the patient replies `STOP`, and resume on `START`.
 - Let the patient correct the log by texting, for example "actually I walked 20 minutes".
 - Run without an API key, using prepared answers for the sample note and suggested replies.
-- Show a clear message when the API key is not set up.
+- When a note cannot be read, offer the sample note. Setup problems, such as a bad API key, show in the terminal and not in the app.
 
 **Out of scope:** texts to a real phone, an App Store app, live calendar sync, multiple patients, caregiver alerts, wearables, diet tracking, diagnosis, and any change to a medicine.
 
