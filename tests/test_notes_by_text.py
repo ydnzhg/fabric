@@ -132,3 +132,13 @@ def test_every_line_of_the_sample_data_works_without_a_key(tmp_path):
             if line.startswith(start):
                 assert expected in said(c)
     assert c.day.tasks[0].status == "done" and c.day.tasks[1].minutes_done == 20 and c.s.paused is None
+
+
+@pytest.mark.parametrize("kind,name,quote,time", [
+    ("medicine", "Morning medicine, one tablet with breakfast", "Take one tablet with breakfast and one with dinner.", "08:00"),
+    ("medicine", "Evening medicine, one tablet with dinner", "Take one tablet with breakfast and one with dinner.", "18:00"),
+    ("medicine", "Midday medicine", "Take one after every meal.", "12:00"), ("medicine", "Medicine", "Take one tablet at bedtime.", "21:00"),
+    ("medicine", "Medicine", "Take one tablet daily.", "08:00"), ("activity", "Walk", "Walk for 15 minutes after dinner.", "18:00"),
+    ("activity", "Walk", "Walk 30 minutes, 5 days a week.", "14:00")])
+def test_a_part_of_the_day_sets_the_starting_time(kind, name, quote, time):
+    assert rules.starting_time(kind, name, quote) == time

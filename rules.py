@@ -115,6 +115,25 @@ def is_greeting(text: str) -> bool:
                              re.sub(r"[^a-z ]", "", _clean(text)).strip()))
 
 
+# When a note names a part of the day but no clock time. The patient checks every time before it is used.
+PARTS_OF_DAY = [
+    (r"bed ?time|before bed|(at|every|each) night|nightly", "21:00"),
+    (r"dinner|supper|evening", "18:00"),
+    (r"afternoon", "14:00"),
+    (r"lunch|noon|midday|mid-day", "12:00"),
+    (r"breakfast|morning", "08:00"),
+]
+
+
+def starting_time(kind: str, name: str, quote: str) -> str:
+    """The task's own name comes first, because one sentence can cover both a morning and an evening dose."""
+    for words in (name, quote):
+        for pattern, time in PARTS_OF_DAY:
+            if re.search(rf"\b({pattern})\b", _clean(words)):
+                return time
+    return "08:00" if kind == "medicine" else "14:00"
+
+
 # ---------- the doctor's own symptom rules ----------
 
 def same_symptom(a: str, b: str) -> bool:

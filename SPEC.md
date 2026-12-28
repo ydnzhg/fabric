@@ -79,6 +79,8 @@ A change on one side shows up on the other. For example, if Maya moves her walk 
 4. New instructions stay a draft. The current plan keeps running until the patient confirms the new one.
 5. The app creates the schedule, offers the calendar file, and the coach texts a short summary of the plan.
 
+When the note gives no clock time, the part of the day sets a starting time: breakfast 8:00 AM, lunch 12:00 PM, dinner 6:00 PM, and bedtime 9:00 PM. The patient confirms or changes each one.
+
 ### Add the plan, in the thread
 
 1. The patient types the instructions or sends a photo or PDF. A photo is copied out by the AI first, so each task can still be checked against the words in the note.

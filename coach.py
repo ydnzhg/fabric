@@ -156,7 +156,7 @@ class Coach:
         tasks, questions = [], list(found.questions)
         for i, t in enumerate(found.tasks):
             data = t.model_dump()
-            data["time"] = t.time if rules.is_time(t.time) else ("08:00" if t.kind == "medicine" else "14:00")
+            data["time"] = t.time if rules.is_time(t.time) else rules.starting_time(t.kind, f"{t.title} {t.detail}", t.source_quote)
             if t.medicine_name and t.medicine_name.lower() in t.title.lower():
                 data["title"] = "Medicine"
             unclear = not t.source_quote or squash(t.source_quote) not in squash(text)
