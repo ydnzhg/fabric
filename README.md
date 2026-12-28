@@ -4,7 +4,7 @@ A daily health coach that turns a doctor's instructions into daily texts, follow
 
 ## Try it
 
-<!-- TODO: after deploying, put the link here: **[Open Sage](https://...)** -->
+**[Open Sage: sage-uzug.onrender.com](https://sage-uzug.onrender.com)** (the first load can take about a minute if nobody has visited recently)
 
 1. **Sign up** with any 10-digit phone number. Your code appears on the page, because nothing is sent to a real phone.
 2. **Send the doctor's note** in the **Messages** tab: typed, a photo, or a PDF. Sage texts back what it read, asks which days to walk, and waits for your "yes". You can also add it in the **Plan** tab.
@@ -25,7 +25,7 @@ python3 app.py
 |---|---|
 | Live AI | Copy `.env.example` to `.env` and add an Anthropic key |
 | Saved data between runs | `--keep`: no made-up days and no skipping |
-| A public link | On [Render](https://render.com/docs/free), choose New > Blueprint, pick this repo, and paste the Anthropic key. Each visitor gets a separate copy (`hosted.py`), with 60 AI calls each and 300 a day in total. The free plan sleeps after 15 minutes with no visitors. The next visit then takes about a minute to load and starts fresh |
+| Your own public link | On [Render](https://render.com/docs/free), choose New > Blueprint, pick this repo, and paste the Anthropic key. Each visitor gets a separate copy (`hosted.py`), with 60 AI calls each and 300 a day in total. The free plan sleeps after 15 minutes with no visitors. The next visit then takes about a minute to load and starts fresh |
 | Tests | `.venv/bin/python -m pytest` |
 
 ## Where everything is

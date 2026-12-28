@@ -435,7 +435,7 @@ class Coach:
         if not plan.confirmed:
             if level or medicine_question:
                 return self._fixed_reply(level, medicine_question, [], text)
-            return self._send("Please send me your doctor's instructions first. Type them here, send a photo or a PDF, or add "
+            return self._send(("Hello! " if rules.is_greeting(text) else "") + "Please send me your doctor's instructions first. Type them here, send a photo or a PDF, or add "
                               "them on the website. Then I can help each day.")
 
         # 2. The AI reads the message into fields.
@@ -444,7 +444,7 @@ class Coach:
         except AIError:
             if level or medicine_question:
                 return self._fixed_reply(level, medicine_question, [], text)
-            return self._send(CONFUSED)
+            return self._send(self._hello() if rules.is_greeting(text) else CONFUSED)
 
         # 3. Code decides. The AI can raise the level but cannot lower it.
         level = max(level, Level[reading.urgency])
@@ -455,7 +455,7 @@ class Coach:
         met = rules.rules_met(plan.symptom_rules, self.s.days, day.date) if reading.symptoms else []
         if met:
             level = max(level, Level.CLINIC_TODAY)
-        if reading.asks_question or medicine_question:
+        if (reading.asks_question or medicine_question) and not rules.is_greeting(text):     # "how are you?" is not for the doctor
             day.questions.append(text)
 
         # 4. Reply: fixed text for safety, AI-written text for the rest.
@@ -488,10 +488,10 @@ class Coach:
         took_medicine = any(self._find(u.task_id) and self._find(u.task_id).kind == "medicine" and u.status == "done"
                             for u in reading.task_updates)
         partial = any(self._find(u.task_id) and self._find(u.task_id).status == "partial" for u in reading.task_updates)
-        if reading.unclear and not facts:
-            return self._send(self._clarify())
-        if reading.asks_question or reading.symptoms or partial:
-            fallback = " ".join(facts) or f"That is a good question for {self.s.plan.doctor_name}. I added it to your log."
+        if reading.asks_question or reading.symptoms or partial or not facts:      # not facts: ordinary conversation
+            fallback = (" ".join(facts) or (self._hello() if rules.is_greeting(text) else "")
+                        or (f"That is a good question for {self.s.plan.doctor_name}. I added it to your log." if reading.asks_question else "")
+                        or (self._clarify() if reading.unclear else "Thank you. You can text me any time."))
             try:
                 reply = self.ai.write_reply(text, facts, self._context())
             except AIError:
@@ -500,7 +500,7 @@ class Coach:
         if took_medicine and day.sleep_hours is None and not day.asked_sleep:
             day.asked_sleep = True
             facts.append("How many hours did you sleep last night?")
-        self._send(" ".join(facts) or "Thank you. You can text me any time.")
+        self._send(" ".join(facts))
 
     # ---------- recording what the patient said ----------
 
@@ -580,6 +580,14 @@ class Coach:
         waiting = [r for r in texted if r.is_open]
         return max(waiting or texted, key=lambda r: r.planned).task_id if texted else None
 
+    def _hello(self) -> str:
+        """An answer to "hi" for when the AI is not available."""
+        ahead = [r for r in self.day.tasks if r.is_open and r.next_text]
+        if ahead:
+            r = min(ahead, key=lambda r: r.next_text)
+            return f"Hello! Your {r.title.lower()} is next, at {clock(r.next_text)}. How are you feeling?"
+        return "Hello! Nothing else is planned for today. How are you feeling?"
+
     def _clarify(self) -> str:
         r = self._find(self._latest_task() or "")
         if r and r.is_open:
@@ -592,7 +600,12 @@ class Coach:
         note = [f"- {t.source_quote}" for t in p.tasks] + [f"- {n}" for n in p.notes]
         note += [f"- {r.source_quote}" for r in p.symptom_rules]
         tasks = [f"- id={r.task_id} title={r.title} kind={r.kind} planned={r.planned} status={r.status}" for r in self.day.tasks]
+        texts = [f"- {'Patient' if m.sender == 'patient' else 'You'}: {m.text[:300]}" for m in self.s.messages[-9:-1]
+                 if "Sage code" not in m.text]       # the last one is the message being answered
+        schedule = [f"- {t.title}: {t.time} on {self._day_list(t.days)}" for t in p.tasks]
         return (f"Now: {daylog.long_date(self.day.date)}, {self.hhmm}\n\n"
                 f"Doctor: {p.doctor_name}, {p.clinic_name}\nDoctor's note:\n" + "\n".join(note) +
+                "\n\nReminder times:\n" + "\n".join(schedule) +
                 "\n\nToday's tasks:\n" + ("\n".join(tasks) or "- none") +
-                "\n\nLog, last 7 days:\n" + daylog.render_log(self.s.days, p, last=7))
+                "\n\nLog, last 7 days:\n" + daylog.render_log(self.s.days, p, last=7) +
+                "\n\nThe conversation so far:\n" + ("\n".join(texts) or "- none"))

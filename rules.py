@@ -109,6 +109,12 @@ def says_no(text: str) -> bool:
     return bool(re.match(r"(no|nope|cancel|wrong|not right)\b", _clean(text).strip()))
 
 
+def is_greeting(text: str) -> bool:
+    """Only a hello, with nothing else in the message."""
+    return bool(re.fullmatch(r"(hi|hey+|hello|good (morning|afternoon|evening))( there)?( sage)?|how are you( doing)?( today)?",
+                             re.sub(r"[^a-z ]", "", _clean(text)).strip()))
+
+
 # ---------- the doctor's own symptom rules ----------
 
 def same_symptom(a: str, b: str) -> bool:

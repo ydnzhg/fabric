@@ -227,8 +227,8 @@ The keyword list and thresholds have not been reviewed by a clinician. A message
 |---|---|---|
 | `read_photo` | A photo of the note | Its words, with [unclear] where it cannot read |
 | `extract_plan` | PDF or text | `Plan` |
-| `read_reply` | Message, open tasks, last 7 days of log | `ReplyReading` |
-| `write_reply` | Chosen action, relevant task, last 7 days of log | One short text |
+| `read_reply` | Message, last 8 texts, open tasks, last 7 days of log | `ReplyReading` |
+| `write_reply` | Facts from code, last 8 texts, tasks, last 7 days of log | One short text. Also used for greetings and small talk |
 
 - `extract_plan` and `read_reply` use structured outputs checked against Pydantic models, so code never parses free text from the AI.
 - `write_reply` gets the facts to state from code. It is told: use one detail from the log, at most 2 sentences and 1 question, plain words, no diagnosis, no medicine changes, and no guilt. When it explains why a task matters, it uses the doctor's note first and labels anything else as general information.

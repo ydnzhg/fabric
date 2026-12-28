@@ -23,6 +23,10 @@ class PaidAI(SavedAI):
             raise self.broken
         return super().read_reply("took it", "", args[2])
 
+    def write_reply(self, *args):
+        self.calls += 1
+        return "Tell me more."
+
 
 def site(per_day=100, ai=None):
     return hosted.HostedSite(create_app, ai or PaidAI(), hosted.Budget(per_day))
